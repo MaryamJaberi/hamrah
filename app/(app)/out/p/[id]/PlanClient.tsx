@@ -166,7 +166,7 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
     } catch { setSugg([]); }
     setLoadingPlaces(false);
   }
-  useEffect(() => { if (sugg === null && center) findPlaces(); /* eslint-disable-next-line */ }, [tab, center?.lat, center?.lng]);
+  useEffect(() => { if (sugg === null && center) findPlaces(); /* eslint-disable-next-line */ }, [tab, center?.lat, center?.lng, sugg]);
   const pins = useMemo(() => [
     ...plan.places.filter((p) => p.lat).map((p) => ({ lat: Number(p.lat), lng: Number(p.lng), label: `${p.name} · ${faNum(p.votes)} رأی`, highlight: true })),
     ...(sugg ?? []).filter((s) => !plan.places.some((p) => p.name === s.name)).slice(0, 15).map((s) => ({ lat: s.lat, lng: s.lng, label: s.name })),
@@ -176,6 +176,8 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
   // ---------- confirm ----------
   const [cSlot, setCSlot] = useState(best?.id ?? '');
   const [cPlace, setCPlace] = useState(bestPlace?.id ?? '');
+  useEffect(() => { if (!cSlot && best?.id) setCSlot(best.id); }, [best?.id, cSlot]);
+  useEffect(() => { if (!cPlace && bestPlace?.id) setCPlace(bestPlace.id); }, [bestPlace?.id, cPlace]);
   async function confirmPlan() {
     const ok = await run(() => supabase.rpc('confirm_outing_plan', { p_plan: plan.id, p_slot: cSlot, p_place: cPlace || null }));
     if (ok) fetch('/api/out/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'confirmed', id: plan.id }) }).catch(() => {});
@@ -207,9 +209,9 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
   useEffect(() => { if (tab === 'chat') end.current?.scrollIntoView({ block: 'end' }); }, [msgs, tab]);
   async function send() {
     const body = text.trim(); if (!body) return;
-    setText('');
     const { error } = await supabase.from('outing_messages').insert({ plan_id: plan.id, sender: me, body });
     if (error) setErr(errText(error.message));
+    else setText('');
   }
 
   return (
@@ -233,7 +235,7 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
           {(() => {
             const step1Done = Boolean(myArea.label || myArea.lat != null || myFreeSlots.length > 0);
             const step2Done = joined.length >= 2;
-            const step3Done = plan.slots.length > 0;
+            const step3Done = plan.status === 'confirmed';
             const nextHint = !step1Done
               ? 'قدم اول: روی «ثبت شرایط من» بزن و بگو کِی و کجا راحتی.'
               : !step2Done
@@ -334,7 +336,7 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
                                     aria-pressed={on}
                                     aria-label={`بازه ${dl} ${pl}`}
                                     onClick={() => setMyFreeSlots(on ? myFreeSlots.filter((x) => x !== v) : [...myFreeSlots, v].slice(0, 28))}
-                                    className={`w-full h-7 rounded-lg ${on ? 'bg-primary text-white' : 'bg-[#F1F1F7]'}`}
+                                    className={`w-full h-10 rounded-lg ${on ? 'bg-primary text-white' : 'bg-[#F1F1F7]'}`}
                                   >
                                     {on ? '✓' : ''}
                                   </button>
@@ -545,7 +547,10 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
 
         {tab === 'where' && (<>
           {!center ? (
-            <div className="card text-sm text-muted">برای پیشنهاد جا، یک محدوده لازم است: یا برگزارکننده محدوده را بگذارد، یا اعضا در پروفایلشان محدوده‌شان را ثبت کنند.</div>
+            <div className="card text-sm text-muted space-y-2">
+              <p>برای پیشنهاد جا، یک محدوده لازم است تا نقطهٔ وسط جمع حساب شود.</p>
+              <button type="button" className="btn btn-sec btn-sm" onClick={() => { setCheckinOpen(true); setCheckinStep(0); }}>📍 ثبت محدودهٔ من</button>
+            </div>
           ) : (<>
             <div className="flex gap-2 mb-2 overflow-x-auto">
               {(plan.activity_options.length ? plan.activity_options : ['قهوه']).map((a) => (
@@ -612,6 +617,9 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
         {tab === 'chat' && (
           <div className="card">
             <div className="space-y-2 max-h-[55vh] overflow-y-auto" aria-live="polite">
+              {msgs.length === 0 && (
+                <p className="text-center text-xs text-muted py-4">💬 هنوز پیامی نیست — اولین سلام رو تو بفرست!</p>
+              )}
               {msgs.map((m) => m.sender === null ? (
                 <p key={m.id} className="text-center text-[11px] text-muted">{m.body}</p>
               ) : (
@@ -655,8 +663,8 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
         </div>
       )}
 
-      <button className="text-xs text-warn mt-6 w-full" disabled={busy}
-        onClick={async () => { if (window.confirm(plan.is_organizer ? 'برنامه برای همه لغو شود؟' : 'از این برنامه بیرون بروی؟')) { await run(() => supabase.rpc('leave_outing_plan', { p_plan: plan.id })); router.push('/out'); } }}>
+      <button className="text-xs text-warn mt-6 w-full min-h-[44px]" disabled={busy}
+        onClick={async () => { if (window.confirm(plan.is_organizer ? 'برنامه برای همه لغو شود؟' : 'از این برنامه بیرون بروی؟')) { if (await run(() => supabase.rpc('leave_outing_plan', { p_plan: plan.id }))) router.push('/out'); } }}>
         {plan.is_organizer ? 'لغو برنامه' : 'خروج از برنامه'}
       </button>
     </main>
