@@ -89,31 +89,42 @@ export default function Login() {
 
   async function send() {
     setBusy(true); setErr(''); setInfo('');
-    if (method === 'email') {
-      const { error } = await supabase.auth.signInWithOtp({ email: id.trim(), options: { shouldCreateUser: true } });
-      if (error) { console.error('login: send code failed', error); setErr(error.status === 429 ? 'چند بار پشت‌سرهم درخواست دادی؛ کمی بعد دوباره امتحان کن' : 'کد فرستاده نشد، دوباره امتحان کن'); } else setStep('code');
-    } else {
-      const res = await fetch('/api/auth/otp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: id }) });
-      const json = await res.json();
-      if (!res.ok) setErr(json.error); else setStep('code');
+    try {
+      if (method === 'email') {
+        const { error } = await supabase.auth.signInWithOtp({ email: id.trim(), options: { shouldCreateUser: true } });
+        if (error) { console.error('login: send code failed', error); setErr(error.status === 429 ? 'چند بار پشت‌سرهم درخواست دادی؛ کمی بعد دوباره امتحان کن' : 'کد فرستاده نشد، دوباره امتحان کن'); } else setStep('code');
+      } else {
+        const res = await fetch('/api/auth/otp/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: id }) });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) setErr(json.error || 'کد فرستاده نشد، دوباره امتحان کن'); else setStep('code');
+      }
+    } catch {
+      setErr('اتصال برقرار نشد، دوباره امتحان کن');
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function verify() {
     setBusy(true); setErr(''); setInfo('');
-    if (method === 'email') {
-      const { error } = await supabase.auth.verifyOtp({ email: id.trim(), token: code, type: 'email' });
-      if (error) { setErr('کد اشتباه یا منقضی است'); setBusy(false); return; }
-    } else {
-      const res = await fetch('/api/auth/otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: id, code }) });
-      const json = await res.json();
-      if (!res.ok) { setErr(json.error); setBusy(false); return; }
-      const { error } = await supabase.auth.verifyOtp({ token_hash: json.token_hash, type: 'email' });
-      if (error) { console.error('login: session exchange failed', error); setErr('ورود کامل نشد، دوباره امتحان کن'); setBusy(false); return; }
+    try {
+      if (method === 'email') {
+        const { error } = await supabase.auth.verifyOtp({ email: id.trim(), token: code, type: 'email' });
+        if (error) { setErr('کد اشتباه یا منقضی است'); return; }
+      } else {
+        const res = await fetch('/api/auth/otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: id, code }) });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) { setErr(json.error || 'کد اشتباه یا منقضی است'); return; }
+        const { error } = await supabase.auth.verifyOtp({ token_hash: json.token_hash, type: 'email' });
+        if (error) { console.error('login: session exchange failed', error); setErr('ورود کامل نشد، دوباره امتحان کن'); return; }
+      }
+      router.replace(getTarget());
+      router.refresh();
+    } catch {
+      setErr('اتصال برقرار نشد، دوباره امتحان کن');
+    } finally {
+      setBusy(false);
     }
-    router.replace(getTarget());
-    router.refresh();
   }
 
   const emailOk = /^\S+@\S+\.\S+$/.test(id.trim());

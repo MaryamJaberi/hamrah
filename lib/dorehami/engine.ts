@@ -613,6 +613,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   /* ============ router ============ */
   function route(){
     if (dead) return;
+    ["dh_guide_modal", "dh_prof_modal", "dh_shared_prof_modal"].forEach(id => document.getElementById(id)?.remove());
     const parts = location.pathname.split("/").filter(Boolean);   // ["d", code?]
     const q = new URLSearchParams(location.search);
     if (MAP) { try { MAP.remove(); } catch(e){} MAP = null; }
@@ -1057,7 +1058,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
       wrap.innerHTML = `
         <div class="drawer">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="row" style="justify-content:space-between;position:sticky;top:-18px;background:#fff;z-index:10;padding:10px 0 8px;margin-bottom:6px;border-bottom:1px solid #f0ecf9">
             <b style="font-size:17px">👤 پروفایل من</b>
             <button type="button" class="btn line sm" id="pm_close">✕ بستن</button>
           </div>
@@ -1099,7 +1100,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                 <div class="av-sm" style="background:${colorOf(p.name)};width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800">${esc(p.name.slice(0,1))}</div>
                 <div>
                   <b style="font-size:16px;display:block">${esc(p.name)}</b>
-                  <small class="muted">${emailVal ? `📧 متصل به ${esc(emailVal)}` : "ذخیره در کش مرورگر"}</small>
+                  <small class="muted">${emailVal ? `📧 متصل به <bdi dir="ltr">${esc(emailVal)}</bdi>` : "ذخیره روی همین گوشی"}</small>
                 </div>
               </div>
               <button type="button" class="btn line sm" id="pm_logout">خروج از پروفایل</button>
@@ -1192,9 +1193,12 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         </div>`;
 
       const closeAndSync = () => {
+        const wasOnFind = $("#mode_find_tab")?.classList.contains("on");
         clearAuxMaps();
         wrap.remove();
-        if (dirtyForHost && location.pathname === "/d") homePage();
+        if (dirtyForHost && location.pathname === "/d") {
+          homePage().then(() => { if (wasOnFind) $("#mode_find_tab")?.click(); });
+        }
       };
       wrap.querySelector("#pm_close").onclick = closeAndSync;
       wrap.onclick = (ev) => { if (ev.target === wrap) closeAndSync(); };
@@ -1379,7 +1383,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         if (lo) lo.onclick = () => {
           try { localStorage.removeItem("dh_last"); } catch(e){}
           p = null;
-          const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل من / اتصال جیمیل`;
+          dirtyForHost = true;
+          const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل`;
           drawModal();
         };
 
@@ -1389,19 +1394,21 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           const nm = (wrap.querySelector("#pm_name")?.value || "").trim() || p.name;
           p.name = nm;
           if (em) { p.email = em; p.data.email = em; }
-          const safePub = (p.public_fields || ["origin","can_cities","free_windows","activities","hobbies","email"]).filter((f: string) => f !== "private_challenges" && f !== "psych");
+          const safePub = (p.public_fields || DEFAULT_PUB).filter((f: string) => f !== "private_challenges" && f !== "psych" && f !== "email");
           saveBtn.disabled = true;
+          store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: safePub, saved: true });
+          const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 ${p.name || "پروفایل"}`;
+          if ($("#c_org") && !$("#c_org").value && p.name) $("#c_org").value = p.name;
+          dirtyForHost = true;
           try {
-            await fetch("/api/d/profiles", {
+            const res = await fetch("/api/d/profiles", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ name: p.name, email: p.email || null, data: p.data, public_fields: safePub })
             });
-            store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: safePub, saved: true });
-            const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل ${p.name}${p.email?" ✓":""}`;
-            if ($("#c_org") && !$("#c_org").value) $("#c_org").value = p.name;
-            toast("پروفایل و تنظیمات حریم خصوصی ذخیره شد ✓");
-          } catch(e) { toast("ذخیره نشد"); }
+            if (res.ok) toast("پروفایل و تنظیمات حریم خصوصی ذخیره شد ✓");
+            else toast("روی همین گوشی ذخیره شد ✓ (همگام‌سازی سرور انجام نشد)");
+          } catch(e) { toast("روی همین گوشی ذخیره شد ✓ (اتصال سرور برقرار نبود)"); }
           saveBtn.disabled = false;
         };
 
@@ -1433,6 +1440,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           el.onclick = () => {
             const v = el.dataset.pmsmoke;
             p.data.smoke = p.data.smoke === v ? "" : v;
+            dirtyForHost = true;
+            store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields || DEFAULT_PUB, saved: true });
             drawModal();
           };
         });
@@ -1441,6 +1450,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             const v = el.dataset.pmalc;
             p.data.alcohol = p.data.alcohol === v ? "" : v;
             dirtyForHost = true;
+            store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields || DEFAULT_PUB, saved: true });
             drawModal();
           };
         });
@@ -1459,6 +1469,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             const k = el.dataset.pchal;
             const arr = Array.isArray(p.data.private_challenges) ? p.data.private_challenges : [];
             p.data.private_challenges = arr.includes(k) ? arr.filter((x: string) => x !== k) : [...arr, k];
+            dirtyForHost = true;
+            store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields || DEFAULT_PUB, saved: true });
             el.classList.toggle("on", p.data.private_challenges.includes(k));
           };
         });
@@ -1495,7 +1507,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             if (!resBox) return;
             if (!list.length) {
               resBox.innerHTML = `<div style="background:#fff;border:1px solid #e2daf5;border-radius:10px;padding:10px;font-size:12.5px;line-height:1.65;color:#4a3f66">
-                🌱 هنوز هم‌مسیرِ مشترکی پیدا نشد — دکمهٔ <b>ذخیرهٔ دائمی پروفایل</b> را بزن تا به محض اینکه نفر دیگری با همین مسیر و محدودیت‌های سازگار اضافه شد، به هم معرفی شوید.
+                🌱 هنوز هم‌مسیرِ مشترکی پیدا نشد — دکمهٔ <b>ذخیرهٔ پروفایل من</b> را بزن تا به محض اینکه نفر دیگری با همین مسیر و محدودیت‌های سازگار اضافه شد، به هم معرفی شوید.
               </div>`;
             } else {
               resBox.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">
@@ -1535,7 +1547,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   // remember where to come back after login (middleware reads hamrah_next)
   function bindLoginLinks(){
     root.querySelectorAll("[data-login]").forEach(a => a.addEventListener("click", () => {
-      const returnUrl = location.pathname + location.search;
+      const returnUrl = encodeURIComponent(location.pathname + location.search);
       document.cookie = `hamrah_next=${returnUrl}; path=/; max-age=3600; samesite=lax`;
     }));
     const tbBtn = $("#tb_prof_btn");
@@ -1795,7 +1807,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           <div style="margin-bottom:12px">
             <label class="f" style="margin-top:0">👀 کی‌ها این قرار رو ببینن؟</label>
             <div class="seg sm" style="margin:0;margin-bottom:8px">
-              <button type="button" id="vis_public" class="on" style="white-space:nowrap">🌍 همه توی لیست</button>
+              <button type="button" id="vis_public" class="on" style="white-space:nowrap">🌍 همه</button>
               <button type="button" id="vis_nearby" style="white-space:nowrap">📍 هم‌شهری‌ها</button>
               <button type="button" id="vis_private" style="white-space:nowrap">🔒 فقط با لینک</button>
             </div>
@@ -1892,7 +1904,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
               const expDate = m.expires_at || m.final?.expires_at;
               const isExpired = Boolean(m.is_expired || isDateExpired(expDate));
               const locObj = m.location || m.final?.location;
-              const locSummary = fmtLocation(locObj, true);
+              const safeLocObj = locObj && locObj.mode === "exact" && !USER && !m.admin ? { ...locObj, mode: "area", place: "" } : locObj;
+              const locSummary = fmtLocation(safeLocObj, true);
               const rhyObj = m.rhythm || m.final?.rhythm;
               const rhySummary = fmtRhythm(rhyObj, true);
               const audBadges = fmtAudience(m.audience || m.final?.audience, Boolean(m.women_only));
@@ -1981,6 +1994,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     root.querySelectorAll("[data-quick-start]").forEach(btn => {
       btn.onclick = () => {
         switchHomeTab(false);
+        root.querySelectorAll("#c_idea_chips .qidea.on").forEach(el => el.classList.remove("on"));
+        if ($("#c_note")) $("#c_note").value = "";
         if ($("#c_title")) $("#c_title").value = btn.dataset.quickStart;
         $("#c_title")?.scrollIntoView({ behavior: "smooth", block: "center" });
       };
@@ -2340,6 +2355,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           const selVal = $("#c_loc_city")?.value || "";
           if (selVal) selectedLocCities.add(selVal);
           const citiesArr = Array.from(selectedLocCities);
+          if ($("#c_loc_save_prof")?.checked && citiesArr.length) {
+            citiesArr.forEach(ck => syncCityToProfIfChecked(ck));
+          }
           const cityKey = citiesArr[0] || "";
           const cityObj = cityKey ? cityByKey(cityKey) : null;
           const placeVal = ($("#c_loc_place")?.value || "").trim();
@@ -2401,6 +2419,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   let M = null, CODE = null, ADMIN = null, TAB = "result", MAP = null;
   async function meetupPage(code, q){
     CODE = code; ADMIN = q.get("admin") || (store.get("dh_"+code)||{}).admin || null;
+    TAB = q.get("tab") || "result";
     app.innerHTML = `<div class="center" style="padding:60px 0"><span class="spin"></span></div>`;
     try { M = await rpc("dh_get", {p_code:code, p_admin:ADMIN}); }
     catch(e){ app.innerHTML = `<div class="card"><div class="err">${esc(errMsg(e))}</div><a class="btn" href="/d">صفحهٔ اول</a></div>`; return; }
