@@ -420,7 +420,7 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
           {/* 2. Smart group time & midpoint venue suggestions (compact when empty to avoid clutter) */}
           {(() => {
             const hasTimeSugg = (plan.suggested_windows ?? []).length > 0 || Boolean(best);
-            const hasPlaceSugg = Boolean(center) && (Boolean(bestPlace) || loadingPlaces || (sugg ?? []).length > 0);
+            const hasPlaceSugg = Boolean(center);
             if (!hasTimeSugg && !hasPlaceSugg) {
               return (
                 <div className="card mb-3 border border-accent-soft bg-[#F6FBF9]" data-testid="smart-suggestions-card">
@@ -520,6 +520,25 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
                   </button>
                 </div>
               ))}
+              {!loadingPlaces && !bestPlace && sugg !== null && sugg.length === 0 && (
+                <div className="bg-white rounded-lg p-2.5 border border-line space-y-2 text-xs">
+                  <p className="text-muted">الان سرویس نقشهٔ آزاد شلوغ بود و پیشنهادی برنگرداند.</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" className="chip chip-on !text-[11px]" onClick={findPlaces}>🔄 تلاش دوباره</button>
+                    {center && (
+                      <a
+                        className="chip chip-ghost !text-[11px]"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href={`https://www.google.com/maps/search/${encodeURIComponent(topActivity)}/@${center.lat},${center.lng},14z`}
+                      >
+                        🗺️ دیدن در گوگل‌مپ
+                      </a>
+                    )}
+                    <button type="button" className="chip chip-ghost !text-[11px]" onClick={() => setTab('where')}>✏️ نوشتن اسم جا</button>
+                  </div>
+                </div>
+              )}
             </div>
             )}
           </div>

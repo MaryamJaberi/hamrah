@@ -38,60 +38,68 @@ export async function searchPlaces(lat: number, lng: number, activity: string, r
   if (!tags.length) tags = ['amenity=cafe'];
   const r = Math.min(Math.max(radiusKm, 0.5), 15) * 1000;
   const parts = tags.map((t) => { const [k, v] = t.split('='); return `nwr["${k}"="${v}"]["name"](around:${r},${lat},${lng});`; }).join('');
-  const q = `[out:json][timeout:20];(${parts});out center 60;`;
+  const q = `[out:json][timeout:8];(${parts});out center 40;`;
 
-  for (const ep of ENDPOINTS) {
-    try {
-      const res = await fetch(ep, {
-        method: 'POST', body: 'data=' + encodeURIComponent(q),
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Hamrah/1.0 (outings)' },
-        next: { revalidate: 60 * 60 * 6 }, signal: AbortSignal.timeout(12000),
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-      const places: Place[] = (json.elements ?? []).map((e: any) => {
-        const t = e.tags ?? {};
-        const plat = e.lat ?? e.center?.lat, plng = e.lon ?? e.center?.lon;
-        const addr = [t['addr:street'] && `${t['addr:street']} ${t['addr:housenumber'] ?? ''}`.trim(), t['addr:city']].filter(Boolean).join('، ');
-        const extra: string[] = [];
-        if (t.outdoor_seating === 'yes') extra.push('فضای باز');
-        if (t.wheelchair === 'yes') extra.push('ویلچر');
-        if (t['diet:vegetarian'] === 'yes' || t['diet:vegan'] === 'yes') extra.push('گیاهی');
-        if (t.smoking === 'outside' || t.smoking === 'yes') extra.push('جای سیگار');
-        return {
-          name: t.name, address: addr || undefined, lat: plat, lng: plng, provider: 'osm' as const,
-          kind: t.amenity ?? t.leisure ?? t.tourism ?? t.shop,
-          url: t.website?.startsWith('https://') ? t.website : `https://www.openstreetmap.org/${e.type}/${e.id}`,
-          tags: extra,
-        };
-      }).filter((p: Place) => p.name && p.lat && p.lng);
-      const scored = places.map((p) => {
-        let s = -dist(lat, lng, p.lat, p.lng);
-        if (hint.smokers_present && p.tags?.includes('فضای باز')) s += 1;
-        if (p.tags?.length) s += 0.3;
-        return { p, s };
-      });
-      const seen = new Set<string>();
-      return scored.sort((a, b) => b.s - a.s).map((x) => x.p)
-        .filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true))).slice(0, 20);
-    } catch { /* try next mirror */ }
+  const queryOverpass = async (ep: string): Promise<Place[]> => {
+    const res = await fetch(ep, {
+      method: 'POST', body: 'data=' + encodeURIComponent(q),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Hamrah/1.0 (outings)' },
+      next: { revalidate: 60 * 60 * 6 }, signal: AbortSignal.timeout(5500),
+    });
+    if (!res.ok) throw new Error('overpass ' + res.status);
+    const json = await res.json();
+    const places: Place[] = (json.elements ?? []).map((e: any) => {
+      const t = e.tags ?? {};
+      const plat = e.lat ?? e.center?.lat, plng = e.lon ?? e.center?.lon;
+      const addr = [t['addr:street'] && `${t['addr:street']} ${t['addr:housenumber'] ?? ''}`.trim(), t['addr:city']].filter(Boolean).join('، ');
+      const extra: string[] = [];
+      if (t.outdoor_seating === 'yes') extra.push('فضای باز');
+      if (t.wheelchair === 'yes') extra.push('ویلچر');
+      if (t['diet:vegetarian'] === 'yes' || t['diet:vegan'] === 'yes') extra.push('گیاهی');
+      if (t.smoking === 'outside' || t.smoking === 'yes') extra.push('جای سیگار');
+      return {
+        name: t.name, address: addr || undefined, lat: plat, lng: plng, provider: 'osm' as const,
+        kind: t.amenity ?? t.leisure ?? t.tourism ?? t.shop,
+        url: t.website?.startsWith('https://') ? t.website : `https://www.openstreetmap.org/${e.type}/${e.id}`,
+        tags: extra,
+      };
+    }).filter((p: Place) => p.name && p.lat && p.lng);
+    if (!places.length) throw new Error('empty');
+    const scored = places.map((p) => {
+      let s = -dist(lat, lng, p.lat, p.lng);
+      if (hint.smokers_present && p.tags?.includes('فضای باز')) s += 1;
+      if (p.tags?.length) s += 0.3;
+      return { p, s };
+    });
+    const seen = new Set<string>();
+    return scored.sort((a, b) => b.s - a.s).map((x) => x.p)
+      .filter((p) => (seen.has(p.name) ? false : (seen.add(p.name), true))).slice(0, 20);
+  };
+
+  // Race Overpass mirrors + Photon in parallel so Vercel never hits the 10s serverless timeout
+  try {
+    return await Promise.any([
+      ...ENDPOINTS.map((ep) => queryOverpass(ep)),
+      photon(lat, lng, tags).then((res) => { if (!res.length) throw new Error('empty'); return res; }),
+    ]);
+  } catch {
+    return [];
   }
-  return photon(lat, lng, tags);
 }
 
-/** Last fallback: Photon (also OpenStreetMap data, free). Less detail than Overpass, but a different server. */
+/** Fast fallback: Photon (OpenStreetMap data, free). */
 async function photon(lat: number, lng: number, tags: string[]): Promise<Place[]> {
   const out: Place[] = [];
   for (const t of tags.slice(0, 2)) {
     const [k, v] = t.split('=');
     try {
       const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(v.replace('_', ' '))}&lat=${lat}&lon=${lng}&osm_tag=${k}:${v}&limit=15&zoom=14&location_bias_scale=0.2`,
-        { signal: AbortSignal.timeout(8000), next: { revalidate: 60 * 60 * 6 } });
+        { signal: AbortSignal.timeout(5000), next: { revalidate: 60 * 60 * 6 } });
       if (!r.ok) continue;
       const j = await r.json();
       for (const f of j.features ?? []) {
         const pr = f.properties ?? {}; const [plng, plat] = f.geometry?.coordinates ?? [];
-        if (!pr.name || dist(lat, lng, plat, plng) > 6) continue;
+        if (!pr.name || dist(lat, lng, plat, plng) > 15) continue;
         out.push({ name: pr.name, lat: plat, lng: plng, provider: 'osm', kind: v,
           address: [pr.street && `${pr.street} ${pr.housenumber ?? ''}`.trim(), pr.city].filter(Boolean).join('، ') || undefined,
           url: `https://www.openstreetmap.org/${({ N: 'node', W: 'way', R: 'relation' } as Record<string, string>)[pr.osm_type] ?? 'node'}/${pr.osm_id}` });
