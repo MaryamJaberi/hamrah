@@ -229,11 +229,39 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
         </div>
       ) : (
         <>
+          {/* Clear 3-step progress bar so the user immediately knows what to do next */}
+          {(() => {
+            const step1Done = Boolean(myArea.label || myArea.lat != null || myFreeSlots.length > 0);
+            const step2Done = joined.length >= 2;
+            const step3Done = plan.slots.length > 0;
+            const nextHint = !step1Done
+              ? 'قدم اول: روی «ثبت شرایط من» بزن و بگو کِی و کجا راحتی.'
+              : !step2Done
+                ? 'قدم دوم: لینک دعوت رو برای دوستات بفرست تا بقیه هم بیان.'
+                : !step3Done
+                  ? 'قدم سوم: توی تب «🗓️ کِی» یه تاریخ و ساعت پیشنهاد بده تا رأی بدید.'
+                  : plan.is_organizer
+                    ? 'همه‌چیز آماده‌ست! پایین صفحه می‌تونی وقت و جای نهایی رو قطعی کنی.'
+                    : 'به وقت‌ها و مکان‌ها رأی بده تا برگزارکننده برنامه رو قطعی کنه.';
+            return (
+              <div className="card mb-3 bg-[#FAF9FE] border border-[#E5DFF7] space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                  <span className={`chip flex-1 justify-center !text-[11px] ${step1Done ? 'chip-accent' : 'chip-on'}`}>۱. شرایط من {step1Done ? '✓' : ''}</span>
+                  <span className={`chip flex-1 justify-center !text-[11px] ${step2Done ? 'chip-accent' : step1Done ? 'chip-on' : 'chip-ghost'}`}>۲. دعوت ({faNum(joined.length)}) {step2Done ? '✓' : ''}</span>
+                  <span className={`chip flex-1 justify-center !text-[11px] ${step3Done ? 'chip-accent' : 'chip-ghost'}`}>۳. قطعی کردن</span>
+                </div>
+                <p className="text-xs text-[#433D59] leading-relaxed">💡 {nextHint}</p>
+              </div>
+            );
+          })()}
+
           <div className={`card mb-3 ${sp.get('new') ? 'border-2 border-primary' : ''}`}>
-            <p className="text-xs text-muted">لینک دعوت ({faNum(joined.length)} از {faNum(plan.max_people)} نفر)</p>
-            <div className="flex gap-2 items-center mt-1">
-              <code className="text-xs flex-1 truncate" dir="ltr">{link}</code>
-              <button className="btn btn-sm" onClick={share}>{copied ? 'کپی شد ✓' : 'بفرست'}</button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold">🔗 دعوت دوستان ({faNum(joined.length)} از {faNum(plan.max_people)} نفر)</p>
+                <code className="text-[11px] text-muted block truncate mt-0.5" dir="ltr">{link}</code>
+              </div>
+              <button className="btn btn-sm shrink-0" onClick={share}>{copied ? 'کپی شد ✓' : 'ارسال لینک'}</button>
             </div>
           </div>
 
@@ -241,22 +269,20 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
           <div className="card mb-3 border-2 border-primary-soft space-y-2" data-testid="member-checkin-card">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-bold">🙋‍♀️ کِی و کجا می‌تونی بیای؟</p>
+                <p className="text-sm font-bold">🙋‍♀️ شرایط من (کِی و کجا راحتم؟)</p>
                 <p className="text-[11px] text-muted">
-                  {myArea.label || myArea.lat != null ? `📍 ${myArea.label || 'محدوده ثبت‌شده'}` : '📍 بدون محدوده'}
+                  {myArea.label || myArea.lat != null ? `📍 ${myArea.label || 'محدوده ثبت‌شده'}` : '📍 شهر ثبت نشده'}
                   {' · '}
-                  {myFreeSlots.length ? `🗓️ ${faNum(myFreeSlots.length)} بازهٔ آزاد` : '🗓️ بدون وقت آزاد'}
-                  {' · '}
-                  {faNum(joined.filter((m) => m.has_prefs).length)} از {faNum(joined.length)} نفر ثبت کرده‌اند
+                  {myFreeSlots.length ? `🗓️ ${faNum(myFreeSlots.length)} وقت آزاد` : '🗓️ وقت آزاد ثبت نشده'}
                 </p>
               </div>
               <button
                 type="button"
-                className="btn btn-sec btn-sm"
+                className="btn btn-sec btn-sm shrink-0"
                 data-testid="toggle-member-checkin"
                 onClick={() => { setCheckinOpen(!checkinOpen); setCheckinStep(0); }}
               >
-                {checkinOpen ? 'بستن' : 'ثبت / ویرایش ✎'}
+                {checkinOpen ? 'بستن' : (myArea.label || myFreeSlots.length ? 'ویرایش ✎' : 'ثبت شرایط من')}
               </button>
             </div>
 
@@ -354,14 +380,27 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
             )}
           </div>
 
-          {/* 2. Smart group time & midpoint venue suggestions */}
+          {/* 2. Smart group time & midpoint venue suggestions (compact when empty to avoid clutter) */}
+          {(() => {
+            const hasTimeSugg = (plan.suggested_windows ?? []).length > 0 || Boolean(best);
+            const hasPlaceSugg = Boolean(center) && (Boolean(bestPlace) || loadingPlaces || (sugg ?? []).length > 0);
+            if (!hasTimeSugg && !hasPlaceSugg) {
+              return (
+                <div className="card mb-3 border border-accent-soft bg-[#F6FBF9]" data-testid="smart-suggestions-card">
+                  <p className="text-xs text-[#006B4F] leading-relaxed">
+                    ✨ <b>پیشنهاد هوشمند:</b> وقتی اعضا بالا محدوده و وقت آزادشون رو بزنن، بهترین زمان و جای وسط برای همه خودکار اینجا نمایش داده می‌شه.
+                  </p>
+                </div>
+              );
+            }
+            return (
           <div className="card mb-3 border-2 border-accent-soft space-y-2.5" data-testid="smart-suggestions-card">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-bold">✨ پیشنهاد هوشمند اپ برای جمع شما</p>
+              <p className="text-sm font-bold">✨ پیشنهاد هوشمند برای جمع شما</p>
               <span className="chip chip-accent !text-[10px]">{activityIcon(topActivity)} {topActivity}</span>
             </div>
 
-            {/* Best overlapping times */}
+            {hasTimeSugg && (
             <div className="bg-[#F6FBF9] rounded-xl p-2.5 space-y-1.5">
               <p className="text-xs font-bold text-[#00805F]">🗓️ بهترین زمان مشترک:</p>
               {(plan.suggested_windows ?? []).length > 0 ? (
@@ -392,62 +431,54 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
                 <p className="text-xs">
                   بهترین وقت فعلی در رأی‌گیری: <b>{faDateTime(best.starts_at)}</b> (✅ {faNum(best.yes)} نفر)
                 </p>
-              ) : (
-                <p className="text-xs text-muted">
-                  وقتی اعضا در باکس بالا روزها و ساعت‌های آزادشان را ثبت کنند، بهترین زمان مشترک اینجا پیشنهاد می‌شود.
-                </p>
-              )}
+              ) : null}
             </div>
+            )}
 
-            {/* Best midpoint venue suggestions */}
+            {hasPlaceSugg && (
             <div className="bg-[#F7F6FF] rounded-xl p-2.5 space-y-1.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-primary">📍 بهترین مکان در نقطهٔ میانی جمع:</p>
                 {center && <button type="button" className="text-[11px] text-primary underline" onClick={() => setTab('where')}>دیدن روی نقشه</button>}
               </div>
-              {!center ? (
-                <p className="text-xs text-muted">
-                  وقتی اعضا محدوده‌شان را در باکس بالا ثبت کنند، اپ نقطهٔ وسطِ همه را پیدا می‌کند و مکان پیشنهاد می‌دهد.
-                </p>
-              ) : (
-                <>
-                  {bestPlace && (
-                    <div className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg p-2 border border-accent">
-                      <div className="min-w-0 flex-1">
-                        <b className="block truncate">⭐ {bestPlace.name}</b>
-                        <span className="text-[11px] text-muted">{faNum(bestPlace.votes)} رأی موافق در گروه{bestPlace.address ? ` · ${bestPlace.address}` : ''}</span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => run(() => supabase.rpc('toggle_outing_place_vote', { p_place: bestPlace.id }))}
-                        className={`chip !text-[11px] ${bestPlace.mine ? 'chip-on' : ''}`}
-                      >
-                        👍 {faNum(bestPlace.votes)}
-                      </button>
-                    </div>
-                  )}
-                  {loadingPlaces && <p className="text-xs text-muted">در حال پیدا کردن بهترین جاهای نزدیک به وسطِ جمع…</p>}
-                  {(sugg ?? []).filter((s) => !plan.places.some((p) => p.name === s.name)).slice(0, 2).map((s) => (
-                    <div key={s.name + s.lat} className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg p-2 border border-line">
-                      <div className="min-w-0 flex-1">
-                        <b className="block truncate" dir="auto">{s.name}</b>
-                        <span className="text-[11px] text-muted block truncate" dir="auto">{s.address || 'نزدیک به مرکز محدودهٔ اعضا'}</span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => run(() => supabase.rpc('add_outing_place', { p_plan: plan.id, p_place: { ...s, kind: topActivity } }))}
-                        className="chip chip-on shrink-0 !text-[11px]"
-                      >
-                        ＋ انتخاب جا
-                      </button>
-                    </div>
-                  ))}
-                </>
+              {bestPlace && (
+                <div className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg p-2 border border-accent">
+                  <div className="min-w-0 flex-1">
+                    <b className="block truncate">⭐ {bestPlace.name}</b>
+                    <span className="text-[11px] text-muted">{faNum(bestPlace.votes)} رأی موافق در گروه{bestPlace.address ? ` · ${bestPlace.address}` : ''}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => supabase.rpc('toggle_outing_place_vote', { p_place: bestPlace.id }))}
+                    className={`chip !text-[11px] ${bestPlace.mine ? 'chip-on' : ''}`}
+                  >
+                    👍 {faNum(bestPlace.votes)}
+                  </button>
+                </div>
               )}
+              {loadingPlaces && <p className="text-xs text-muted">در حال پیدا کردن بهترین جاهای نزدیک به وسطِ جمع…</p>}
+              {(sugg ?? []).filter((s) => !plan.places.some((p) => p.name === s.name)).slice(0, 2).map((s) => (
+                <div key={s.name + s.lat} className="flex items-center justify-between gap-2 text-xs bg-white rounded-lg p-2 border border-line">
+                  <div className="min-w-0 flex-1">
+                    <b className="block truncate" dir="auto">{s.name}</b>
+                    <span className="text-[11px] text-muted block truncate" dir="auto">{s.address || 'نزدیک به مرکز محدودهٔ اعضا'}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => supabase.rpc('add_outing_place', { p_plan: plan.id, p_place: { ...s, kind: topActivity } }))}
+                    className="chip chip-on shrink-0 !text-[11px]"
+                  >
+                    ＋ انتخاب جا
+                  </button>
+                </div>
+              ))}
             </div>
+            )}
           </div>
+            );
+          })()}
         </>
       )}
 
@@ -460,7 +491,11 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
 
       <section role="tabpanel" className="mt-2">
         {tab === 'when' && (<>
-          {plan.slots.length === 0 && <div className="card text-sm text-muted text-center">هنوز وقتی پیشنهاد نشده.</div>}
+          {plan.slots.length === 0 && (
+            <div className="card text-xs text-muted text-center mb-2 leading-relaxed">
+              هنوز تاریخ و ساعتی اضافه نشده — پایین یه تاریخ پیشنهاد بده یا بالا روی «ثبت شرایط من» بزن تا بهترین وقت مشترک پیدا بشه.
+            </div>
+          )}
           {plan.slots.map((s) => {
             const isBest = best?.id === s.id && s.yes > 0;
             return (
@@ -601,16 +636,22 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
 
       {plan.is_organizer && plan.status === 'collecting' && (
         <div className="card mt-4 space-y-2">
-          <p className="text-sm font-bold">قطعی کردن (فقط برگزارکننده)</p>
-          <select className="input" aria-label="وقت نهایی" value={cSlot} onChange={(e) => setCSlot(e.target.value)}>
-            <option value="">— وقت —</option>
-            {plan.slots.map((s) => <option key={s.id} value={s.id}>{faDateTime(s.starts_at)} (✅ {faNum(s.yes)})</option>)}
-          </select>
-          <select className="input" aria-label="جای نهایی" value={cPlace} onChange={(e) => setCPlace(e.target.value)}>
-            <option value="">— جا (اختیاری) —</option>
-            {plan.places.map((p) => <option key={p.id} value={p.id}>{p.name} ({faNum(p.votes)} رأی)</option>)}
-          </select>
-          <button className="btn w-full" disabled={!cSlot || busy} onClick={confirmPlan}>✅ قطعی کن و به همه خبر بده</button>
+          <p className="text-sm font-bold">✅ قطعی کردن قرار (فقط برگزارکننده)</p>
+          {plan.slots.length === 0 ? (
+            <p className="text-xs text-muted">برای قطعی کردن، اول از تب «🗓️ کِی» حداقل یک تاریخ و ساعت اضافه کن.</p>
+          ) : (
+            <>
+              <select className="input" aria-label="وقت نهایی" value={cSlot} onChange={(e) => setCSlot(e.target.value)}>
+                <option value="">— انتخاب وقت نهایی —</option>
+                {plan.slots.map((s) => <option key={s.id} value={s.id}>{faDateTime(s.starts_at)} (✅ {faNum(s.yes)})</option>)}
+              </select>
+              <select className="input" aria-label="جای نهایی" value={cPlace} onChange={(e) => setCPlace(e.target.value)}>
+                <option value="">— انتخاب جا (اختیاری) —</option>
+                {plan.places.map((p) => <option key={p.id} value={p.id}>{p.name} ({faNum(p.votes)} رأی)</option>)}
+              </select>
+              <button className="btn w-full" disabled={!cSlot || busy} onClick={confirmPlan}>✅ قطعی کن و به همه خبر بده</button>
+            </>
+          )}
         </div>
       )}
 
