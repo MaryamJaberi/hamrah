@@ -257,6 +257,58 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
       </div>
       {plan.note && <p className="text-xs text-muted mb-2">{plan.note}</p>}
 
+      {/* Always-visible People & Shared Commonalities card */}
+      <div className="card mb-3 border border-[#E5DFF7] bg-gradient-to-b from-[#FCFBFF] to-white space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-bold">👯‍♀️ اعضای این قرار ({faNum(joined.length)} نفر)</p>
+          <button type="button" className="text-[11px] text-primary font-bold" onClick={() => setTab('who')}>دیدن پروفایل‌ها ←</button>
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {joined.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setTab('who')}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#F5F3FF] border border-[#E3DCF7] shrink-0 text-xs font-semibold"
+            >
+              <span className="w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center text-[11px] font-bold">
+                {(m.name || '؟').slice(0, 1)}
+              </span>
+              <span>{m.name}{m.id === me ? ' (تو)' : ''}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Shared commonalities */}
+        <div className="bg-[#F6FBF9] border border-[#D4F0E5] rounded-xl p-2.5 space-y-1.5">
+          <p className="text-xs font-bold text-[#006B4F]">✨ اشتراکات ما در این قرار:</p>
+          {joined.length < 2 ? (
+            <p className="text-[11.5px] text-muted leading-relaxed">
+              فعلاً فقط تو توی این قرار هستی — به محض اینکه دوستات با لینک دعوت بیان، <b>وقت‌های مشترک، علایق مشترک و نقطهٔ وسط همه</b> خودکار اینجا نمایش داده می‌شه 🌿
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 text-[11.5px]">
+              {(plan.suggested_windows ?? [])[0] && (
+                <span className="chip chip-accent !text-[11px]">
+                  🗓️ بهترین وقت مشترک: {formatWindowKey(plan.suggested_windows![0].slot)} ({faNum(plan.suggested_windows![0].count)} نفر)
+                </span>
+              )}
+              {topActivity && (
+                <span className="chip chip-ghost !text-[11px]">
+                  {activityIcon(topActivity)} محبوب‌ترین کار: {topActivity}
+                </span>
+              )}
+              {sharedHobbies.slice(0, 4).map((h) => (
+                <span key={h} className="chip !text-[11px] bg-white">💛 {h}</span>
+              ))}
+              {sharedHobbies.length === 0 && !(plan.suggested_windows ?? []).length && (
+                <span className="text-[11px] text-muted">وقتی اعضا وقت‌های آزاد و علایقشون رو بزنن، اشتراکات اینجا لیست می‌شه.</span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       {plan.status === 'confirmed' ? (
         <div className="card mb-3 border-2 border-accent-soft">
           <p className="text-sm font-bold">✅ قطعی شد</p>
@@ -292,13 +344,27 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
             );
           })()}
 
-          <div className={`card mb-3 ${sp.get('new') ? 'border-2 border-primary' : ''}`}>
+          <div className={`card mb-3 space-y-2 ${sp.get('new') ? 'border-2 border-primary' : ''}`}>
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold">🔗 دعوت دوستان ({faNum(joined.length)} از {faNum(plan.max_people)} نفر)</p>
+                <p className="text-xs font-bold">📤 دعوت دوستان ({faNum(joined.length)} از {faNum(plan.max_people)} نفر)</p>
                 <code className="text-[11px] text-muted block truncate mt-0.5" dir="ltr">{link}</code>
               </div>
-              <button className="btn btn-sm shrink-0" onClick={share}>{copied ? 'کپی شد ✓' : 'ارسال لینک'}</button>
+              <div className="flex gap-1.5 shrink-0">
+                <a
+                  className="btn btn-sm !bg-[#128C7E] !text-white"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={`https://wa.me/?text=${encodeURIComponent(`سلام 🌿 بیا با هم برای «${plan.title}» هماهنگ کنیم:\n${link}`)}`}
+                >
+                  واتس‌اپ
+                </a>
+                <button className="btn btn-sec btn-sm" onClick={share}>{copied ? 'کپی شد ✓' : 'کپی لینک'}</button>
+              </div>
+            </div>
+            <div className="bg-[#FAF9FE] border border-[#ECE7FA] rounded-xl p-2 text-[11px] text-muted leading-relaxed">
+              <b className="text-[#433D59] block mb-0.5">اگه این لینک رو بفرستی، بچه‌ها چیکار می‌کنن؟</b>
+              ۱) روی لینک می‌زنن و وارد همین قرار می‌شن · ۲) وقت و شهرشون خودکار از پروفایلشون میاد (یا سریع می‌زنن) · ۳) اشتراکات، بهترین ساعت و جا اینجا حساب می‌شه و توی «✉️ گفتگو» هماهنگ می‌کنید.
             </div>
           </div>
 
