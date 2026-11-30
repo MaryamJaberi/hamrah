@@ -1002,12 +1002,12 @@ export function mount(root: HTMLElement, opts: DhOptions) {
               count: lm.count,
               admin: lm.admin || null,
               edit: lm.edit || null,
-              reacted: Boolean(lm.edit),
+              reacted: Boolean(lm.edit || lm.saved_interest),
               final: lm.final,
             });
           } else {
             if (lm.admin && !ex.admin) ex.admin = lm.admin;
-            if (lm.edit) { ex.edit = lm.edit; ex.reacted = true; }
+            if (lm.edit || lm.saved_interest) { ex.edit = lm.edit || ex.edit; ex.reacted = true; }
           }
         }
         const all = Array.from(byCode.values());
@@ -1031,8 +1031,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                 <span class="pill sm" style="background:${isOwner ? "#f3e8ff" : "#eefbf6"};color:${isOwner ? "#6b21a8" : "#0e5f4d"}">${isOwner ? "سازنده" : "شرکت‌کننده"}</span>
               </div>
               <div class="row" style="gap:6px;flex-wrap:wrap">
-                <a class="btn ghost sm grow" href="${href}" data-pm-open-ev="1">${isOwner ? "⚙️ مشاهده و مدیریت" : "📝 مشاهده / ویرایش جواب"}</a>
-                <button type="button" class="btn line sm" data-pm-copy-ev="${esc(m.code)}">🔗 لینک</button>
+                <a class="btn ghost sm grow" href="${href}${!isOwner ? (href.includes("?") ? "&" : "?") + "tab=result" : ""}" data-pm-open-ev="1">${isOwner ? "⚙️ مشاهده و مدیریت" : "🧭 دیدن نتایج قرار"}</a>
+                ${!isOwner ? `<a class="btn line sm" href="/d/${esc(m.code)}?form=1" data-pm-open-ev="1">✏️ جواب من</a>` : `<button type="button" class="btn line sm" data-pm-copy-ev="${esc(m.code)}">🔗 لینک</button>`}
                 <button type="button" class="btn line sm" style="color:var(--bad);border-color:#f5c2c2" data-pm-del-ev="${esc(m.code)}" data-pm-del-adm="${esc(m.admin || "")}" data-pm-del-own="${isOwner ? "1" : "0"}">🗑️ ${isOwner ? "حذف" : "حذف از لیست"}</button>
               </div>
             </div>`;
@@ -3029,30 +3029,65 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       : fmtLocation(locObj);
     const rhyLine = fmtRhythm(M.final?.rhythm);
     const audBadges = fmtAudience(M.final?.audience, Boolean(M.women_only));
+    const isPair = detectTargetType(M.title, M.note) === "pair";
+    const hasMetaCard = Boolean(rhyLine || locLine || audBadges.length || isPair || M.note || (expDate && !isExpired));
     app.innerHTML = topbar() + `
-      <header class="top"><span class="logo">${detectActivityIcon(M.title)}</span><div><b>${esc(M.title)}</b><small>${fa(A.n)} نفر فرم را پر کرده‌اند${M.organizer_name?" · برگزارکننده: "+esc(M.organizer_name):""}</small></div></header>
-      ${isArchived ? `<div class="okbox" style="margin:8px 0;background:#fff8e6;border-color:#f6d899;color:#8a5a00">📦 <b>این دورهمی آرشیو شده است</b> (از لیست عمومی پنهان است اما با لینک در دسترس است).</div>` : ""}
-      ${isExpired ? `<div class="okbox" style="margin:8px 0;background:#fff0f0;border-color:#ffd0d0;color:#c92a2a">⏰ <b>مهلت اعلام حضور یا تاریخ انقضای این دورهمی به پایان رسیده است.</b></div>` : (expDate ? `<div class="tiny" style="color:var(--muted);margin-bottom:6px">⏰ مهلت اعلام حضور تا: <b>${fmtDate(expDate)}</b></div>` : "")}
-      ${rhyLine ? `<div class="okbox" style="margin:8px 0;background:#f5f0ff;border-color:#d8c8fb;color:#5b21b6">${esc(rhyLine)}</div>` : ""}
-      ${locLine ? `<div class="okbox" style="margin:8px 0;background:#eefbf6;border-color:#b7ebd6;color:#0e5f4d">${esc(locLine)}</div>` : ""}
-      ${audBadges.length ? `<div class="row" style="gap:6px;margin:6px 0 8px">${audBadges.map(b => `<span class="pill sm" style="background:#f3f0ff;color:var(--p)">${esc(b)}</span>`).join("")}</div>` : ""}
-      ${detectTargetType(M.title, M.note) === "pair" ? `<div class="pill sm" style="background:#fff0f6;color:#d63384;display:inline-block;margin-bottom:8px">👯‍♀️ قرار همراهی دو‌نفره (هم‌پا)</div>` : ""}
-      ${M.note ? `<div class="okbox" style="margin:8px 0;background:#f6f4fe;border-color:#d7cbfa">💬 <b>پیام ${esc(M.organizer_name || "برگزارکننده")}:</b> ${esc(M.note.replace(/^\[همراه دو‌نفره\]\s*/, ""))}</div>` : ""}
+      <header class="top"><span class="logo">${detectActivityIcon(M.title)}</span><div><b>${esc(M.title)}</b><small>${fa(A.n)} نفر اعلام آمادگی کرده‌اند${M.organizer_name?" · برگزارکننده: "+esc(M.organizer_name):""}</small></div></header>
+      ${isArchived ? `<div class="okbox" style="margin:6px 0;background:#fff8e6;border-color:#f6d899;color:#8a5a00">📦 <b>این دورهمی آرشیو شده است</b> (از لیست عمومی پنهان است اما با لینک در دسترس است).</div>` : ""}
+      ${isExpired ? `<div class="okbox" style="margin:6px 0;background:#fff0f0;border-color:#ffd0d0;color:#c92a2a">⏰ <b>مهلت اعلام حضور یا تاریخ انقضای این قرار به پایان رسیده است.</b></div>` : ""}
+      ${hasMetaCard ? `
+        <div class="card" style="padding:12px 14px;background:#faf9fe;border-color:#e5dff7">
+          ${rhyLine ? `<div class="tiny" style="color:#5b21b6;font-weight:700;margin-bottom:4px">${esc(rhyLine)}</div>` : ""}
+          ${locLine ? `<div class="tiny" style="color:#0e5f4d;font-weight:700;margin-bottom:4px">${esc(locLine)}</div>` : ""}
+          ${expDate && !isExpired ? `<div class="tiny" style="color:var(--muted);margin-bottom:4px">⏰ مهلت اعلام حضور تا: <b>${fmtDate(expDate)}</b></div>` : ""}
+          ${M.note ? `<div class="tiny" style="color:var(--ink);margin:4px 0 6px;line-height:1.6">💬 <b>پیام ${esc(M.organizer_name || "برگزارکننده")}:</b> ${esc(M.note.replace(/^\[همراه دو‌نفره\]\s*/, ""))}</div>` : ""}
+          ${(audBadges.length || isPair) ? `
+            <div class="chips-scroll" style="margin-top:4px;padding-bottom:2px">
+              ${isPair ? `<span class="pill sm" style="background:#fff0f6;color:#d63384;flex:none">👯‍♀️ دونفره (هم‌پا)</span>` : ""}
+              ${audBadges.map(b => `<span class="pill sm" style="background:#f3f0ff;color:var(--p-ink);flex:none">${esc(b)}</span>`).join("")}
+            </div>` : ""}
+        </div>` : ""}
+      ${!my.edit && !isExpired && !isArchived ? `
+        <div class="card" style="background:linear-gradient(135deg,#f8f5ff 0%,#eefbf6 100%);border:1.5px solid #d9d0f2;padding:12px 14px">
+          <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+            <div style="flex:1;min-width:160px">
+              <b style="font-size:14px;display:block">🙋‍♀️ دوست داری توی این قرار باشی؟</b>
+              <span class="tiny muted">وقت‌ها و شهرت رو بزن تا توی «قرارهای من» در پروفایلت هم ذخیره بشه</span>
+            </div>
+            <div class="row" style="gap:6px;flex:none">
+              <a class="btn sm" href="/d/${CODE}?form=1">📝 منم میام</a>
+              <button type="button" class="btn line sm" id="res_save_interest">${my.saved_interest ? "📌 ذخیره شد ✓" : "📌 ذخیره"}</button>
+            </div>
+          </div>
+        </div>` : ""}
       ${isFinalized(M.final) ? finalCard(M.final) : ""}
       <div class="tabs">
-        ${[["result","🧭 نتیجه"],["people","👯‍♀️ آدم‌ها"],["ice","🧊 یخ‌شکن"],["share", ADMIN ? "⚙️ مدیریت" : "📤 دعوت"]].map(([k,l])=>`<span class="tab ${TAB===k?"on":""}" data-tab="${k}">${l}</span>`).join("")}
+        ${[["result","🧭 نتیجه"],["people",`👯‍♀️ آدم‌ها (${fa(M.people.length)})`],["ice","🧊 یخ‌شکن"],["share", ADMIN ? "⚙️ مدیریت" : "📤 دعوت"]].map(([k,l])=>`<span class="tab ${TAB===k?"on":""}" data-tab="${k}">${l}</span>`).join("")}
       </div>
       <div id="tabc"></div>
       ${memberCard()}
       <div class="row" style="margin-top:14px;flex-wrap:wrap;gap:6px;justify-content:flex-start">
         ${my.edit
-          ? `<a class="btn line sm" href="/d/${CODE}?form=1">✏️ ویرایش فرم من</a><button class="btn line sm" id="del_me">🗑️ پاک کردن جواب من</button>`
-          : `<a class="btn sm" href="/d/${CODE}?form=1">📝 پر کردن فرم</a>`}
-        ${ADMIN ? `<button class="btn line sm" id="quick_admin_btn" style="color:var(--p);font-weight:700">⚙️ مدیریت و حذف ایونت</button>` : ""}
-        <a class="btn line sm" href="/d">+ دورهمی تازه</a>
+          ? `<a class="btn line sm" href="/d/${CODE}?form=1">✏️ ویرایش جواب من</a><button class="btn line sm" id="del_me">🗑️ پاک کردن جواب من</button>`
+          : `<a class="btn sm" href="/d/${CODE}?form=1">📝 اعلام آمادگی</a>`}
+        ${ADMIN ? `<button class="btn line sm" id="quick_admin_btn" style="color:var(--p-ink);font-weight:700">⚙️ مدیریت و حذف قرار</button>` : ""}
+        <button type="button" class="btn line sm" id="res_open_my_events">📅 قرارهای من</button>
+        <a class="btn line sm" href="/d">+ قرار تازه</a>
       </div>
-      <p class="tiny" style="margin-top:10px">زمان‌های راه تخمینی‌اند (بر اساس فاصله). برای مسیر دقیق از <a href="https://9292.nl/" target="_blank" rel="noopener">9292</a> یا گوگل‌مپ استفاده کن. ${my.name?`تو با اسم «${esc(my.name)}» پر کرده‌ای.`:""}</p>`;
+      <p class="tiny" style="margin-top:10px">زمان‌های راه تخمینی‌اند (بر اساس فاصله). برای مسیر دقیق از <a href="https://9292.nl/" target="_blank" rel="noopener">9292</a> یا گوگل‌مپ استفاده کن. ${my.name?`تو با اسم «${esc(my.name)}» اعلام آمادگی کرده‌ای.`:""}</p>`;
     root.querySelectorAll("[data-tab]").forEach(t => t.onclick = () => { TAB = t.dataset.tab; resultPage(); });
+    const saveIntBtn = $("#res_save_interest");
+    if (saveIntBtn) {
+      saveIntBtn.onclick = () => {
+        const cur = store.get("dh_"+CODE) || {};
+        const nextVal = !cur.saved_interest;
+        store.set("dh_"+CODE, { ...cur, title: M.title, organizer_name: M.organizer_name, saved_interest: nextVal });
+        toast(nextVal ? "📌 در «قرارهای من» پروفایلت ذخیره شد ✓" : "از «قرارهای من» برداشته شد");
+        resultPage();
+      };
+    }
+    const openMyEvBtn = $("#res_open_my_events");
+    if (openMyEvBtn) openMyEvBtn.onclick = () => openProfileModal(null, "events");
     const qAdminBtn = $("#quick_admin_btn");
     if (qAdminBtn) {
       qAdminBtn.onclick = () => {
@@ -3077,15 +3112,18 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   function finalCard(f){
     const when = f.d ? `${fmtDate(f.d)}${f.t?" · ساعت "+fa(f.t):""}` : "";
     const cal = icsHref(f);
+    const cityFa = (cityByKey(f.city)||{}).fa || f.city || "";
+    const shareFinTxt = `✅ «${M.title}» قطعی شد:\n${when ? `📅 ${when}\n` : ""}📍 ${f.venue || ""}${cityFa ? " — " + cityFa : ""}\nجزئیات و تقویم: ${linkFor(CODE)}`;
     return `<div class="card final">
       <div class="tiny">✅ قطعی شد</div>
       <h1 style="margin:2px 0 4px">${esc(when)}</h1>
-      <div style="font-size:17px">📍 ${esc(f.venue || "")}${f.city?" — "+esc((cityByKey(f.city)||{}).fa||f.city):""}</div>
+      <div style="font-size:17px">📍 ${esc(f.venue || "")}${cityFa ? " — " + esc(cityFa) : ""}</div>
       ${f.address?`<div class="tiny">${esc(f.address)}</div>`:""}
       ${f.note?`<p style="margin-top:6px">${esc(f.note)}</p>`:""}
       <div class="row" style="margin-top:10px">
-        <a class="btn sm" style="background:#fff;color:var(--p)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((f.venue||"")+" "+(f.address||"")+" "+((cityByKey(f.city)||{}).nl||""))}">🗺️ نقشه</a>
-        <a class="btn sm" style="background:#fff;color:var(--p)" download="dorehami.ics" href="${cal}">📅 به تقویم</a>
+        <a class="btn sm" style="background:#fff;color:var(--p-ink)" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((f.venue||"")+" "+(f.address||"")+" "+((cityByKey(f.city)||{}).nl||""))}">🗺️ نقشه</a>
+        <a class="btn sm" style="background:#fff;color:var(--p-ink)" download="dorehami.ics" href="${cal}">📅 به تقویم</a>
+        <a class="btn sm" style="background:rgba(255,255,255,.2);color:#fff" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareFinTxt)}">📤 ارسال در واتس‌اپ</a>
       </div></div>`;
   }
   function icsHref(f){
@@ -3143,13 +3181,13 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       </div>
       <div class="card">
         <h2>📍 منصفانه‌ترین شهر برای همه</h2>
-        <p class="muted">بر اساس شهر، لوکیشن‌های انتخابی و وسیلهٔ ${fa(A.withO)} نفر؛ هدف این است که راه <b>هیچ‌کس</b> خیلی طولانی نشود.</p>
+        <p class="muted">${A.withO ? `بر اساس شهر، لوکیشن‌های انتخابی و وسیلهٔ ${fa(A.withO)} نفر؛ هدف این است که راه <b>هیچ‌کس</b> خیلی طولانی نشود.` : "بر اساس شهرهایی که شرکت‌کنندگان انتخاب کرده‌اند:"}</p>
         ${top.map((t,k)=>`<div class="hub ${k===0?"best":""}">
           <div class="t"><b>${k===0?"🥇":k===1?"🥈":"🥉"} ${esc(t.h.fa)} <span class="tiny ltr">${esc(t.h.nl)}</span></b>
             <button class="btn sm ${k===0?"":"ghost"}" data-venues="${t.h.key}">پیدا کردن جا</button></div>
-          <div class="tiny">طولانی‌ترین راه حدود <b>${fa(Math.round(t.maxT))}</b> دقیقه · میانگین ${fa(Math.round(t.avg))} دقیقه
-          ${t.votes?` · <b>${fa(t.votes)} نفر</b> این لوکیشن را انتخاب کرده‌اند`:""}
-          ${t.over?` · <span style="color:var(--warn)">برای ${fa(t.over)} نفر بیشتر از سقفشان</span>`:` · <span style="color:var(--ok)">همه زیر سقف خودشان ✓</span>`}</div>
+          <div class="tiny">${A.withO
+            ? `طولانی‌ترین راه حدود <b>${fa(Math.round(t.maxT))}</b> دقیقه · میانگین ${fa(Math.round(t.avg))} دقیقه${t.votes?` · <b>${fa(t.votes)} نفر</b> این شهر را انتخاب کرده‌اند`:""}${t.over?` · <span style="color:var(--warn)">برای ${fa(t.over)} نفر بیشتر از سقفشان</span>`:` · <span style="color:var(--ok)">همه زیر سقف خودشان ✓</span>`}`
+            : (t.votes ? `📍 انتخاب‌شده توسط <b>${fa(t.votes)} نفر</b>` : "پیشنهاد مرکزی نزدیک ایستگاه قطار")}</div>
         </div>`).join("")}
         <div id="map"></div>
         <div class="map-legend">
@@ -3158,9 +3196,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         </div>
       </div>
       <div id="venues"></div>
-      ${actTop.length?`<div class="card"><h2>✨ چه کاری بیشتر رأی آورده</h2><div class="chips">${actTop.map(([k,c])=>`<span class="pill">${esc((ACTIVITIES.find(a=>a[0]===k)||[,k])[1])} · ${fa(c)}</span>`).join("")}</div></div>`:""}
+      ${actTop.length?`<div class="card"><h2>✨ چه کاری بیشتر رأی آورده</h2><div class="chips-scroll">${actTop.map(([k,c])=>`<span class="pill" style="flex:none">${esc((ACTIVITIES.find(a=>a[0]===k)||[,k])[1])} · ${fa(c)}</span>`).join("")}</div></div>`:""}
       ${needs.length?`<div class="card"><h2>📝 جا باید این‌طوری باشد</h2>${needs.map(x=>`<div class="kv" style="margin:6px 0">${x}</div>`).join("")}<p class="tiny">این‌ها بی‌نام‌اند؛ اسم کسی کنارشان نیست.</p></div>`:""}
-      ${ADMIN?`<div class="card"><h2>🔑 تو برگزارکننده‌ای</h2><p class="muted">وقتی تصمیم گرفتید، از تب «دعوت» روز و جا را قطعی کن تا برای همه بالای صفحه بیاید.</p><button class="btn ghost sm" data-tab2="share">رفتن به قطعی کردن</button></div>`:""}`;
+      ${ADMIN?`<div class="card"><h2>🔑 تو برگزارکننده‌ای</h2><p class="muted">وقتی تصمیم گرفتید، از تب «⚙️ مدیریت» روز و جا را قطعی کن تا برای همه بالای صفحه بیاید.</p><button class="btn ghost sm" data-tab2="share">رفتن به مدیریت و قطعی کردن ←</button></div>`:""}`;
   }
   function bindResult(A){
     root.querySelectorAll("[data-venues]").forEach(b => b.onclick = () => findVenues(cityByKey(b.dataset.venues), A));
@@ -3212,37 +3250,38 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   /* ============ venue finder (OpenStreetMap, free) ============ */
   async function findVenues(hub, A){
     const box = $("#venues");
-    box.innerHTML = `<div class="card"><h2>🍽️ جاهای نزدیک ایستگاه ${esc(hub.fa)}</h2><p class="muted"><span class="spin"></span> دارم در نقشهٔ آزاد (OpenStreetMap) می‌گردم… بار اول ممکن است تا نیم دقیقه طول بکشد.</p></div>`;
-    box.scrollIntoView({behavior:"smooth", block:"start"});
+    if (!box) return;
     const needHalal = !!A.dietC.halal, needVeg = !!(A.dietC.vegetarian || A.dietC.vegan), needVegan = !!A.dietC.vegan;
-    const q = `[out:json][timeout:25];(nwr(around:1100,${hub.lat},${hub.lng})["amenity"~"^(cafe|restaurant)$"]["name"];);out center 150;`;
     const quick = `
-      <div class="row" style="margin-top:6px">
-        <a class="btn line sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("Persian restaurant near "+hub.nl)}">🍢 رستوران ایرانی</a>
-        ${needHalal?`<a class="btn line sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("halal restaurant near "+hub.nl)}">حلال</a>`:""}
-        ${needVeg?`<a class="btn line sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("vegetarian restaurant near "+hub.nl)}">گیاهی</a>`:""}
-        <a class="btn line sm" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("cozy cafe near "+hub.nl)}">☕ کافه</a>
-        <a class="btn line sm" target="_blank" rel="noopener" href="https://9292.nl/">🚆 مسیر با 9292</a>
+      <div class="chips-scroll" style="margin-top:8px">
+        <a class="btn line sm" style="flex:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("Persian restaurant near "+hub.nl)}">🍢 رستوران ایرانی</a>
+        ${needHalal?`<a class="btn line sm" style="flex:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("halal restaurant near "+hub.nl)}">حلال</a>`:""}
+        ${needVeg?`<a class="btn line sm" style="flex:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("vegetarian restaurant near "+hub.nl)}">گیاهی</a>`:""}
+        <a class="btn line sm" style="flex:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/${encodeURIComponent("cozy cafe near "+hub.nl)}">☕ کافه</a>
+        <a class="btn line sm" style="flex:none" target="_blank" rel="noopener" href="https://9292.nl/">🚆 مسیر با 9292</a>
       </div>`;
+    box.innerHTML = `<div class="card"><h2>🍽️ جاهای نزدیک ایستگاه ${esc(hub.fa)}</h2><p class="muted"><span class="spin"></span> در حال جستجوی بهترین کافه‌ها و رستوران‌ها…</p>${quick}</div>`;
+    box.scrollIntoView({behavior:"smooth", block:"start"});
+    const q = `[out:json][timeout:12];(nwr(around:1100,${hub.lat},${hub.lng})["amenity"~"^(cafe|restaurant)$"]["name"];);out center 100;`;
     let els = [];
-    // 1) our server (cached, three mirrors, Photon fallback)  2) straight from the browser as a last try
+    // 1) our server (cached, mirrors, Photon fallback)  2) straight from the browser as a last try
     try {
-      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 40000);
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 14000);
       const r = await fetch(`/api/d/places?lat=${hub.lat}&lng=${hub.lng}`, {signal:ac.signal});
       clearTimeout(tm);
       if (r.ok) els = ((await r.json()).venues || []).map(v => ({lat:v.lat, lon:v.lng, tags:{name:v.name, amenity:v.amenity, cuisine:v.cuisine,
         "diet:halal":v.halal, "diet:vegetarian":v.vegetarian, "diet:vegan":v.vegan, wheelchair:v.wheelchair, outdoor_seating:v.outdoor,
         website:v.website, "addr:street":v.street}}));
     } catch(e){}
-    if (!els.length && !dead) {
+    if (!els.length && !dead && document.body.contains(box)) {
       try {
-        const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
+        const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 10000);
         const r = await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q), {signal:ac.signal});
         clearTimeout(tm);
         if (r.ok) els = (await r.json()).elements || [];
       } catch(e){}
     }
-    if (dead) return;
+    if (dead || !document.body.contains(box)) return;
     const MIDEAST = /persian|iranian|turkish|lebanese|middle_eastern|moroccan|kebab|arab|afghan|syrian|kurdish|falafel|halal/i;
     const scored = els.map(e => {
       const t = e.tags || {}; const lat = e.lat || (e.center||{}).lat, lng = e.lon || (e.center||{}).lon;
@@ -3278,7 +3317,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
   /* ============ people ============ */
   function peopleTab(){
-    if (!M.people.length) return `<div class="card center"><p class="muted">هنوز کسی نیست.</p></div>`;
+    if (!M.people.length) return `<div class="card center"><div style="font-size:28px;margin-bottom:6px">👯‍♀️</div><p class="muted" style="margin-bottom:10px">هنوز کسی اعلام آمادگی نکرده است.</p><a class="btn sm" href="/d/${CODE}?form=1">📝 اولین نفر باش که وقتش رو می‌زنه</a></div>`;
     const my = store.get("dh_"+CODE) || {};
     const limitedGuestView = !USER && !my.edit && !ADMIN;
     if (limitedGuestView) {
@@ -3372,20 +3411,12 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             <option value="exact" ${locModeInit==="exact"?"selected":""}>🏠 مکان مشخص</option>
           </select>
           <div id="ae_loc_fields" style="display:${locModeInit==="flexible"?"none":"block"};margin-bottom:8px;padding:10px;background:#fff;border:1px solid #e7e2f5;border-radius:12px">
-            <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
-              <div style="flex:1;min-width:120px">
-                <label class="f" style="margin-top:0;font-size:12.5px">شهر</label>
-                <select id="ae_loc_city">
-                  <option value="">انتخاب شهر…</option>
-                  ${CITIES.map(c => `<option value="${c.key}" ${loc.city===c.key?"selected":""}>${esc(c.fa)}</option>`).join("")}
-                </select>
-              </div>
-              <div id="ae_loc_rad_wrap" style="flex:1;min-width:120px;display:${locModeInit==="area"?"block":"none"}">
-                <label class="f" style="margin-top:0;font-size:12.5px">شعاع محدوده</label>
-                <select id="ae_loc_rad">
-                  ${[5,10,20,40].map(r => `<option value="${r}" ${(loc.radius_km||10)===r?"selected":""}>تا ${fa(r)} کیلومتر</option>`).join("")}
-                </select>
-              </div>
+            <div style="margin-bottom:8px">
+              <label class="f" style="margin-top:0;font-size:12.5px">شهر</label>
+              <select id="ae_loc_city">
+                <option value="">انتخاب شهر…</option>
+                ${CITIES.map(c => `<option value="${c.key}" ${loc.city===c.key?"selected":""}>${esc(c.fa)}</option>`).join("")}
+              </select>
             </div>
             <label class="f" style="margin-top:0;font-size:12.5px">اسم مکان یا محله (اختیاری)</label>
             <input type="text" id="ae_loc_place" maxlength="140" value="${esc(loc.place || "")}" placeholder="مثلاً: اطراف ایستگاه مرکزی یا اسم کافه…">
@@ -3493,7 +3524,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           const cityKey = $("#ae_loc_city")?.value || "";
           const cityObj = cityKey ? cityByKey(cityKey) : null;
           const placeVal = ($("#ae_loc_place")?.value || "").trim();
-          const radVal = aeMode === "area" ? Number($("#ae_loc_rad")?.value || 10) : undefined;
+          const radVal = undefined;
           if (cityKey || placeVal) {
             locPayload = {
               mode: aeMode,
