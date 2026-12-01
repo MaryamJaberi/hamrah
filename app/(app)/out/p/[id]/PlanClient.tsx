@@ -18,8 +18,10 @@ type Plan = {
   id: string; title: string; note: string | null; status: string; invite_code: string; organizer: string; is_organizer: boolean;
   activity_options: string[]; area_label: string | null; area_lat: number | null; area_lng: number | null; women_only: boolean; max_people: number;
   chosen_slot: string | null; chosen_place: string | null; members: (Card & { has_prefs?: boolean })[]; slots: Slot[]; places: PPlace[];
-  activity_tally: Record<string, number>; center: { lat: number | null; lng: number | null; count?: number } | null; venue_hint: Record<string, boolean>;
+  activity_tally: Record<string, number>; center: { lat: number | null; lng: number | null; count?: number; label?: string } | null; venue_hint: Record<string, boolean>;
   suggested_windows?: SuggestedWindow[]; my_prefs?: MyPrefs;
+  dh_code?: string;
+  dh_guests?: Array<{ id: string; name: string; hobbies?: string[]; area_label?: string }>;
 };
 
 const DAY_JS: Record<string, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
@@ -90,6 +92,8 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const joined = plan.members.filter((m) => m.status === 'joined');
+  const dhGuests = plan.dh_guests ?? [];
+  const totalPeople = joined.length + dhGuests.length;
   const names = useMemo(() => Object.fromEntries(plan.members.map((m) => [m.id, m])), [plan.members]);
 
   const run = async (fn: () => PromiseLike<{ error: any }>) => {
@@ -221,8 +225,9 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
   const sharedHobbies = useMemo(() => {
     const count: Record<string, number> = {};
     joined.forEach((m) => (m.hobbies ?? []).forEach((h) => (count[h] = (count[h] ?? 0) + 1)));
+    dhGuests.forEach((g) => (g.hobbies ?? []).forEach((h) => (count[h] = (count[h] ?? 0) + 1)));
     return Object.entries(count).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([h]) => h);
-  }, [joined]);
+  }, [joined, dhGuests]);
   const [seed, setSeed] = useState(plan.id.charCodeAt(0) * 31);
   const ice = useMemo(() => pickIcebreakers({ hobbies: sharedHobbies, activity: topActivity, seed, n: 8 }), [sharedHobbies, topActivity, seed]);
 
@@ -260,8 +265,11 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
       {/* Always-visible People & Shared Commonalities card */}
       <div className="card mb-3 border border-[#E5DFF7] bg-gradient-to-b from-[#FCFBFF] to-white space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-bold">👯‍♀️ اعضای این قرار ({faNum(joined.length)} نفر)</p>
-          <button type="button" className="text-[11px] text-primary font-bold" onClick={() => setTab('who')}>دیدن پروفایل‌ها ←</button>
+          <p className="text-sm font-bold">👯‍♀️ اعضای این قرار ({faNum(totalPeople)} نفر)</p>
+          <div className="flex items-center gap-2">
+            {plan.dh_code && <a href={`/d/${plan.dh_code}?tab=result`} className="text-[11px] text-primary font-bold">صفحهٔ دورهمی ←</a>}
+            <button type="button" className="text-[11px] text-primary font-bold" onClick={() => setTab('who')}>پروفایل‌ها</button>
+          </div>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1">
           {joined.map((m) => (
@@ -277,12 +285,23 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
               <span>{m.name}{m.id === me ? ' (تو)' : ''}</span>
             </button>
           ))}
+          {dhGuests.map((g) => (
+            <span
+              key={g.id}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#F6FBF9] border border-[#D4F0E5] shrink-0 text-xs font-semibold text-[#006B4F]"
+            >
+              <span className="w-6 h-6 rounded-full bg-[#00805F] text-white flex items-center justify-center text-[11px] font-bold">
+                {(g.name || '؟').slice(0, 1)}
+              </span>
+              <span>{g.name}</span>
+            </span>
+          ))}
         </div>
 
         {/* Shared commonalities */}
         <div className="bg-[#F6FBF9] border border-[#D4F0E5] rounded-xl p-2.5 space-y-1.5">
           <p className="text-xs font-bold text-[#006B4F]">✨ اشتراکات ما در این قرار:</p>
-          {joined.length < 2 ? (
+          {totalPeople < 2 ? (
             <p className="text-[11.5px] text-muted leading-relaxed">
               فعلاً فقط تو توی این قرار هستی — به محض اینکه دوستات با لینک دعوت بیان، <b>وقت‌های مشترک، علایق مشترک و نقطهٔ وسط همه</b> خودکار اینجا نمایش داده می‌شه 🌿
             </p>
@@ -291,6 +310,11 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
               {(plan.suggested_windows ?? [])[0] && (
                 <span className="chip chip-accent !text-[11px]">
                   🗓️ بهترین وقت مشترک: {formatWindowKey(plan.suggested_windows![0].slot)} ({faNum(plan.suggested_windows![0].count)} نفر)
+                </span>
+              )}
+              {plan.center?.label && (
+                <span className="chip !text-[11px] bg-white">
+                  📍 شهر مشترک: {plan.center.label}
                 </span>
               )}
               {topActivity && (
@@ -516,7 +540,7 @@ export default function PlanClient({ plan, me, initialMsgs, appUrl }: { plan: Pl
                       <div className="min-w-0 flex-1">
                         <b className="block">{formatWindowKey(w.slot)} ({faDateTime(nextIso)})</b>
                         <span className="text-[11px] text-muted">
-                          هماهنگ با {faNum(w.count)} از {faNum(joined.length)} نفر{w.names?.length ? ` (${w.names.join('، ')})` : ''}
+                          هماهنگ با {faNum(w.count)} از {faNum(totalPeople)} نفر{w.names?.length ? ` (${w.names.join('، ')})` : ''}
                         </span>
                       </div>
                       <button

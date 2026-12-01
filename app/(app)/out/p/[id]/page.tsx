@@ -29,17 +29,39 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       db.from('outing_plan_members').select('*').eq('plan_id', params.id).in('user_id', joinedIds),
       db.from('outing_profiles').select('user_id,area_label,area_lat,area_lng,free_slots,activities').in('user_id', joinedIds),
       db.from('dh_member_prefs').select('user_id,data').in('user_id', joinedIds),
-      db.from('dh_meetups').select('id,final').eq('plan_id', params.id).maybeSingle(),
+      db.from('dh_meetups').select('id,code,final').eq('plan_id', params.id).maybeSingle(),
     ]);
+
+    if (linkedMeetup?.code) {
+      plan.dh_code = linkedMeetup.code;
+    }
 
     let dhRespRows: any[] = [];
     if (linkedMeetup?.id) {
       const { data: rRows } = await db
         .from('dh_responses')
-        .select('user_id,name,data')
+        .select('id,user_id,name,data')
         .eq('meetup_id', linkedMeetup.id);
       dhRespRows = rRows ?? [];
     }
+
+    const NL_CITY_COORDS: Record<string, { fa: string; lat: number; lng: number }> = {
+      rotterdam: { fa: 'روتردام', lat: 51.9244, lng: 4.469 },
+      denhaag: { fa: 'دن‌هاخ (لاهه)', lat: 52.0809, lng: 4.3249 },
+      delft: { fa: 'دلفت', lat: 52.0067, lng: 4.3566 },
+      leiden: { fa: 'لایدن', lat: 52.166, lng: 4.4818 },
+      gouda: { fa: 'خاودا (گودا)', lat: 52.0175, lng: 4.7046 },
+      dordrecht: { fa: 'دوردرخت', lat: 51.8075, lng: 4.6683 },
+      zoetermeer: { fa: 'زوترمیر', lat: 52.0573, lng: 4.493 },
+      schiedam: { fa: 'سخیدام', lat: 51.9213, lng: 4.4089 },
+      utrecht: { fa: 'اوترخت', lat: 52.0894, lng: 5.1101 },
+      amsterdam: { fa: 'آمستردام', lat: 52.3789, lng: 4.9003 },
+      haarlem: { fa: 'هارلم', lat: 52.3877, lng: 4.6383 },
+      eindhoven: { fa: 'آیندهوون', lat: 51.4416, lng: 5.4697 },
+      breda: { fa: 'بردا', lat: 51.5955, lng: 4.7798 },
+      tilburg: { fa: 'تیلبورگ', lat: 51.5606, lng: 5.0837 },
+      groningen: { fa: 'خرونینگن', lat: 53.2106, lng: 6.5648 },
+    };
 
     const memById = new Map((memRows ?? []).map((r: any) => [r.user_id, r]));
     const profById = new Map((profRows ?? []).map((r: any) => [r.user_id, r]));
@@ -52,21 +74,30 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
     }
 
     const extractDhInfo = (d: any) => {
-      if (!d || typeof d !== 'object') return { label: '', lat: null as number | null, lng: null as number | null, slots: [] as string[], acts: [] as string[] };
+      if (!d || typeof d !== 'object') {
+        return { label: '', lat: null as number | null, lng: null as number | null, slots: [] as string[], acts: [] as string[], hobbies: [] as string[], canCities: [] as string[] };
+      }
       const orig = d.origin && typeof d.origin === 'object' ? d.origin : null;
-      const canCities = Array.isArray(d.can_cities) ? d.can_cities : [];
-      const label = orig?.fa || orig?.label || (canCities.length ? canCities.join('، ') : '');
-      const lat = orig?.lat != null ? Number(orig.lat) : null;
-      const lng = orig?.lng != null ? Number(orig.lng) : null;
+      const canCities = Array.isArray(d.can_cities) ? d.can_cities.filter((x: unknown): x is string => typeof x === 'string') : [];
+      const firstCityCoord = canCities.map((k: string) => NL_CITY_COORDS[k]).find(Boolean);
+      const label = orig?.fa || orig?.label || (canCities.length ? canCities.map((k: string) => NL_CITY_COORDS[k]?.fa || k).join('، ') : '');
+      const lat = orig?.lat != null ? Number(orig.lat) : (firstCityCoord?.lat ?? null);
+      const lng = orig?.lng != null ? Number(orig.lng) : (firstCityCoord?.lng ?? null);
       const slots = Array.isArray(d.free_windows) ? d.free_windows.filter((x: unknown): x is string => typeof x === 'string') : [];
       const acts = Array.isArray(d.activities) ? d.activities.filter((x: unknown): x is string => typeof x === 'string') : [];
-      return { label, lat, lng, slots, acts };
+      const hobbies = Array.isArray(d.hobbies) ? d.hobbies.filter((x: unknown): x is string => typeof x === 'string') : [];
+      return { label, lat, lng, slots, acts, hobbies, canCities };
     };
 
     const slotCounts = new Map<string, { count: number; names: string[] }>();
+    const cityVotes = new Map<string, number>();
     let sumLat = 0, sumLng = 0, locCount = 0;
+    const countedUserIds = new Set<string>();
+    const countedNames = new Set<string>();
 
     for (const m of joinedMembers) {
+      countedUserIds.add(m.id);
+      if (m.name) countedNames.add(String(m.name).trim().toLowerCase());
       const mr: any = memById.get(m.id);
       const pr: any = profById.get(m.id);
       const dr = extractDhInfo(dhRespByUserId.get(m.id) ?? (m.name ? dhRespByName.get(String(m.name).trim().toLowerCase()) : null));
@@ -91,6 +122,9 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
         sumLng += Number(lng);
         locCount++;
       }
+      for (const ck of dr.canCities) {
+        cityVotes.set(ck, (cityVotes.get(ck) ?? 0) + 1);
+      }
       for (const s of slots) {
         const cur = slotCounts.get(s) ?? { count: 0, names: [] };
         cur.count++;
@@ -100,12 +134,46 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       m.has_prefs = Boolean(areaLabel || lat != null || slots.length > 0 || acts.length > 0);
     }
 
+    // Also include ALL Dorehami guest respondents (who answered /d/<code> without signing in)
+    // so /out/p/[id] shows the EXACT same group times, midpoint city, and people as /d/<code>!
+    const dhGuests: Array<{ id: string; name: string; hobbies: string[]; area_label: string }> = [];
+    for (const r of dhRespRows) {
+      const cleanName = String(r.name ?? '').trim();
+      if (!cleanName) continue;
+      if (r.user_id && countedUserIds.has(r.user_id)) continue;
+      if (countedNames.has(cleanName.toLowerCase())) continue;
+      countedNames.add(cleanName.toLowerCase());
+
+      const dr = extractDhInfo(r.data);
+      dhGuests.push({ id: `dh-${r.id}`, name: cleanName, hobbies: dr.hobbies, area_label: dr.label });
+      if (dr.lat != null && dr.lng != null) {
+        sumLat += dr.lat;
+        sumLng += dr.lng;
+        locCount++;
+      }
+      for (const ck of dr.canCities) {
+        cityVotes.set(ck, (cityVotes.get(ck) ?? 0) + 1);
+      }
+      for (const s of dr.slots) {
+        const cur = slotCounts.get(s) ?? { count: 0, names: [] };
+        cur.count++;
+        cur.names.push(cleanName);
+        slotCounts.set(s, cur);
+      }
+    }
+
+    plan.dh_guests = dhGuests;
     plan.suggested_windows = [...slotCounts.entries()]
       .map(([slot, v]) => ({ slot, count: v.count, names: v.names }))
       .sort((a, b) => b.count - a.count || a.slot.localeCompare(b.slot))
       .slice(0, 6);
 
-    if (locCount > 0) {
+    // Pick top voted city if clear consensus (matching /d/<code>), otherwise midpoint of origins
+    const topVotedCity = [...cityVotes.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (topVotedCity && topVotedCity[1] >= 2 && NL_CITY_COORDS[topVotedCity[0]]) {
+      const c = NL_CITY_COORDS[topVotedCity[0]];
+      plan.center = { lat: roundLoc(c.lat), lng: roundLoc(c.lng), count: topVotedCity[1], label: c.fa };
+    } else if (locCount > 0) {
       plan.center = { lat: roundLoc(sumLat / locCount), lng: roundLoc(sumLng / locCount), count: locCount };
     }
 
