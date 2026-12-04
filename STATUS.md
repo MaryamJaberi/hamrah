@@ -83,4 +83,4 @@ Evidence = files present on `main`. "Works" means the code exists and has tests;
 ## Live Link
 
 - Hosting: Vercel (per [docs/project-brief.fa.md](docs/project-brief.fa.md)). Chosen domain `hamrahapp.com` is not bought yet.
-- Reported deployment: https://index-alpha-one-81.vercel.app — **not verified**: this URL does not appear anywhere in the repo docs, and it could not be reached from the environment used for this check. Maryam should confirm it is the Hamrah deployment.
+- Production: https://index-alpha-one-81.vercel.app (Vercel project "index") — **confirmed 2026-12-04**: the lead checked Vercel; it serves `main` at `84d8896`, deployed 2026-12-04.
