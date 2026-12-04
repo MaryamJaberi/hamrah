@@ -2,13 +2,10 @@
 
 This is a **brownfield** project. v1 works. Extend it; do not rewrite it.
 
+> Overall project status (what works, milestones done, live link) lives in [`../STATUS.md`](../STATUS.md). This file keeps the agent-facing detail: folder map, data model, security invariants and the gap list.
+
 ## Stack
-- Next.js 14.2 (App Router, server components, middleware), React 18, TypeScript
-- Supabase (Postgres + Auth + Realtime + Storage), `@supabase/ssr`
-- Tailwind 3, Vazirmatn font, RTL
-- Capacitor 6 shell (loads the deployed URL; no static export)
-- Playwright E2E + axe, GitHub Actions CI
-- Integrations (each enabled only when its env key exists): Jitsi, Web Push (VAPID), FCM HTTP v1, Stripe, Zarinpal, Kavenegar, Twilio, Persona
+Moved to [`../STATUS.md` → Tech Stack](../STATUS.md#tech-stack) (2026-12-04) so it is kept in one place. Nothing was dropped; the list there is the same plus the map services.
 
 ## Folder map
 ```
