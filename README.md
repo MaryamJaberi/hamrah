@@ -93,8 +93,8 @@ npm run e2e
 | فایل | چیست |
 |---|---|
 | [`STATUS.md`](STATUS.md) | وضعیت امروز: چه کار می‌کند، چه نیمه‌کاره است، مرحله‌های M0…M6، لینک زنده |
-| [`GOALS.md`](GOALS.md) | هدف‌ها — **پیش‌نویس، هنوز تأیید مریم را ندارد** |
-| [`ROADMAP.md`](ROADMAP.md) | نقشهٔ راه (بعد از تأیید GOALS نوشته می‌شود) + لینک به برنامهٔ ساخت |
+| [`GOALS.md`](GOALS.md) | هدف‌ها — تأییدشده (۴ دسامبر ۲۰۲۶) |
+| [`ROADMAP.md`](ROADMAP.md) | نقشهٔ راه: مایل‌استون‌ها و کارها با تخمین ساعت کار + لینک به برنامهٔ ساخت |
 | [`docs/project-brief.fa.md`](docs/project-brief.fa.md) | هدف، تصمیم‌های قطعی، قدم بعدی و کارهای منتظر مریم |
 | [`docs/claude-code-prompt.md`](docs/claude-code-prompt.md) | پرامپت شروع برای Claude Code |
 | [`spec/README.md`](spec/README.md) | بستهٔ مشخصات محصول (00 تا 12، پرامپت‌ها، سؤال‌های باز) |
