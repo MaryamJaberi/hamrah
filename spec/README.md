@@ -17,6 +17,7 @@ Spec for building Hamrah v2 on top of the existing v1 code with an AI coding age
 | 09 | `09-BUILD-PLAN.md` | Milestones M0–M6, per-milestone checklist, definition of done | en |
 | 10 | `10-OUTINGS.fa.md` | Module MO «بریم بیرون»: concept, privacy, matching, map, status | **fa** (source of truth) |
 | 11 | `11-OUTINGS-SPEC.md` | MO for developers: privacy invariants, data model, flows, stories + tests | en |
+| 12 | `12-DOREHAMI.fa.md` | Module DH «دورهمی»: one-link group meetups, privacy, integration with Hamrah | **fa** |
 | — | `OPEN-QUESTIONS.md` | Undecided points with defaults; agent appends here | en |
 | — | `PROMPTS.md` | **The exact prompts to paste into Antigravity, in order** | en |
 

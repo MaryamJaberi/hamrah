@@ -19,6 +19,7 @@ Next.js 14 (App Router) + Supabase + Tailwind، راست‌به‌چپ و موب
 | کنسول ادمین: داشبورد، KYC، گزارش‌ها، کاربران، پرداخت‌ها | `app/admin/*` |
 | خروجی داده و حذف حساب | `app/api/account` |
 | «بریم بیرون»: پروفایل گفت‌وگویی، برنامهٔ گروهی با لینک دعوت و رأی وقت/کار/جا، نقشهٔ رایگان OpenStreetMap، یخ‌شکن، دعوت باز به آدم‌های نزدیک، حریم خصوصی دوطرفه | `app/(app)/out/*`, `lib/outings.ts`, `lib/places.ts`, `supabase/migrations/010_outings.sql` |
+| «دورهمی»: دورهمی با یک لینک عمومی `/d/<کد>`، فرم بدون حساب، پیشنهاد منصفانهٔ شهر و روز و جا (Geoapify/OpenStreetMap)، وصل به «بریم بیرون» | `app/d/*`, `app/api/d/*`, `lib/dorehami/*`, `supabase/migrations/020…024` |
 | اپ موبایل با Capacitor | `capacitor.config.ts` |
 | تست E2E با Playwright + CI | `e2e/`, `.github/workflows/ci.yml` |
 
@@ -30,7 +31,7 @@ cp .env.local.example .env.local   # مقادیر Supabase را پر کن
 ```
 
 **Supabase**
-1. یک پروژه بساز و فایل‌های `supabase/migrations/001…003` را به ترتیب در SQL Editor اجرا کن (یا `supabase db push`).
+1. یک پروژه بساز و همهٔ فایل‌های `supabase/migrations/` (الان `001…024`) را به ترتیب شماره در SQL Editor اجرا کن (یا `supabase db push`).
 2. Authentication → Email Templates → **Magic Link**: متن را طوری تغییر بده که کد ۶ رقمی را بفرستد:
    `کد ورود شما: {{ .Token }}` — و اگر لینک هم می‌خواهی:
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}`
@@ -85,19 +86,16 @@ npm run e2e
 
 ## هنوز ساخته نشده
 
-- زمان‌بندی جلسه در آینده + یادآور (الان جلسه‌ها «همین حالا» شروع می‌شوند)
-- ایونت‌ها، گروه‌ها و کامیونیتی (فاز ۴ نقشه راه)
-- بازپرداخت و تسویه با منتورها (Stripe Connect)
-- محدودیت نرخ عمومی (مثلاً Upstash) و مانیتورینگ (Sentry/PostHog)
+فهرست کارهای نیمه‌کاره و ساخته‌نشده، و این‌که کدام مرحلهٔ برنامهٔ ساخت تمام شده، حالا فقط در [`STATUS.md`](STATUS.md) است.
 
----
+## Project docs
 
-## دربارهٔ این پروژه (فارسی)
-
-<div dir="rtl" align="right">
-
-همراه (BodyDouble) — پیداکردن همراه برای کار، یادگیری، رویداد و منتورشیپ، به‌همراه «بریم بیرون».
-
-هدف، وضعیت امروز، تصمیم‌های قطعی، قدم بعدی و کارهای منتظر: [`docs/project-brief.fa.md`](docs/project-brief.fa.md)
-
-</div>
+| فایل | چیست |
+|---|---|
+| [`STATUS.md`](STATUS.md) | وضعیت امروز: چه کار می‌کند، چه نیمه‌کاره است، مرحله‌های M0…M6، لینک زنده |
+| [`GOALS.md`](GOALS.md) | هدف‌ها — تأییدشده (۴ دسامبر ۲۰۲۶) |
+| [`ROADMAP.md`](ROADMAP.md) | نقشهٔ راه: مایل‌استون‌ها و کارها با تخمین ساعت کار + لینک به برنامهٔ ساخت |
+| [`docs/project-brief.fa.md`](docs/project-brief.fa.md) | هدف، تصمیم‌های قطعی، قدم بعدی و کارهای منتظر مریم |
+| [`docs/claude-code-prompt.md`](docs/claude-code-prompt.md) | پرامپت شروع برای Claude Code |
+| [`spec/README.md`](spec/README.md) | بستهٔ مشخصات محصول (00 تا 12، پرامپت‌ها، سؤال‌های باز) |
+| [`AGENTS.md`](AGENTS.md) | قواعد مشترک همهٔ ابزارهای هوش مصنوعی (`CLAUDE.md` و `GEMINI.md` به آن اشاره می‌کنند) |
