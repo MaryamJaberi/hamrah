@@ -5,7 +5,7 @@ You are working on **Hamrah (همراه)**, an existing Next.js 14 + Supabase ap
 ## Hard rules
 1. **Brownfield.** v1 works. Extend it. Do not rename routes, tables, or components unless a spec file says so. Do not delete tests.
 2. **One milestone at a time** (`09-BUILD-PLAN.md`). Do not start the next milestone until the owner says so.
-3. **Migrations are append-only.** Never edit `001…003` or a migration that was already merged. New file `supabase/migrations/00N_*.sql`.
+3. **Migrations are append-only.** Never edit `001…003` or a migration that was already merged. New file `supabase/migrations/NNN_*.sql`: 004–009 are reserved for M1–M6 as named in 04 and 09; everything else takes the next free number (026).
 4. **RLS on every table**, policies in the same migration. Atomic or cross-user actions go through `security definer` RPCs with `set search_path = public`, `revoke … from public, anon`, `grant execute … to authenticated`.
 5. **Never trust the client** for prices, status transitions, participants, trust columns, or time of timer actions.
 6. **Service role key** only in files that `import 'server-only'`.

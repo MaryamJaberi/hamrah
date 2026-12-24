@@ -50,11 +50,14 @@ RPCs: `accept_request`, `start_free_mentorship`, `search_people`, helpers `is_ad
 - Stripe/Persona webhooks verify signatures.
 - OTP hashed (HMAC), rate-limited, 5 attempts.
 - Reviews require a `done` session in that connection.
-- Blocked users cannot request or message each other.
+- Blocked users cannot request or message each other. After migration 025 they also cannot accept an older request or open a free mentorship, and a session cannot be moved to a connection its host is not part of.
 - `/api/test/login` is inert unless `E2E_TEST_SECRET` is set; never set it in production.
 
-## Module MO «بریم بیرون» (added 2026-11-20, branch `mo-outings`)
-Migration `010_outings.sql` (independent of 004–009). Privacy invariants P1–P10 in `11-OUTINGS-SPEC.md` §2 are part of the security invariants above. SQL tests: `supabase/tests/010_outings_test.sql`.
+## Module MO «بریم بیرون» (added 2026-11-20)
+Migrations `010`–`012` and `022` (independent of 004–009). Privacy invariants P1–P10 in `11-OUTINGS-SPEC.md` §2 are part of the security invariants above. SQL tests: `supabase/tests/010_outings_test.sql`.
+
+## Module DH «دورهمی» (added 2026-11-21)
+Migrations `020`, `021`, `023`–`025`. The privacy rules in `12-DOREHAMI.fa.md` («حریم خصوصی») are part of the security invariants above. SQL tests: `supabase/tests/020_dorehami_test.sql`, `025_privacy_test.sql`.
 
 ## Gaps and known limitations (what v2+ must address)
 | # | Gap | Where it shows | Milestone |
@@ -72,5 +75,5 @@ Migration `010_outings.sql` (independent of 004–009). Privacy invariants P1–
 | G11 | `meet.jit.si` limits embedded calls to 5 min | `.env` `NEXT_PUBLIC_JITSI_DOMAIN` | M6 (config) |
 | G12 | Connections cannot be ended / archived by users | `connections.status` | M1 |
 | G13 | `matchScore` can drop below the floor for low-rated users only via clamp; rating weight is ad hoc | `matching.ts` | M3 |
-| G15 | ~~Discover hid only users *I* blocked; if B blocked A, A still saw B.~~ **Fixed 2026-11-17 (branch `claude/2026-11-17-m0-baseline`):** discover now reads the 100 newest people through `search_people` (two pages of 50, `p_sort: 'newest'`), which already filters blocks in both directions — no new SQL. E2E test added in `e2e/app.spec.ts`; it still needs one run against the test Supabase project (S0.1 AC3/AC5) | `discover/page.tsx` | M0 |
+| G15 | ~~Discover hid only users *I* blocked; if B blocked A, A still saw B.~~ **Fixed 2026-11-17 (branch `claude/2026-11-17-m0-baseline`):** discover now reads the 100 newest people through `search_people` (two pages of 50, `p_sort: 'newest'`), which already filters blocks in both directions — no new SQL. E2E test added in `e2e/app.spec.ts`; it still needs one confirmed run against the test Supabase project (S0.1 AC3/AC5) | `discover/page.tsx` | M0 |
 | G14 | Discover takes the 100 newest profiles and ranks them in JS — good matches outside those 100 are never shown | `discover/page.tsx` | M3 |

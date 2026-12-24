@@ -4,8 +4,8 @@ Open the `hamrah` folder in Antigravity (the `spec/` folder must be inside it). 
 
 ---
 
-## NOW (Nov 2026) — the order to paste things
-Already done by Claude: production database + Vercel production settings, migrations 001–011, 8 test bots on `hamrah-dev`,
+## NOW — the order to paste things
+Order decided on 2026-12-04: confirm M0, then MO-2, then M1 ([ROADMAP.md](../ROADMAP.md)). Already done by Claude: production database + Vercel production settings, 8 test bots on `hamrah-dev`,
 `npm run bots` (40 API checks) and `e2e/bots.spec.ts` (every page as a bot, mobile + desktop), designs for every screen not yet built:
 https://claude.ai/artifact/BySbBKsKtPxbcyF3czEths
 
@@ -18,7 +18,7 @@ npx playwright test e2e/bots.spec.ts e2e/public.spec.ts against npm start. Tell 
 **Antigravity, M1 (scheduled sessions):**
 ```
 Implement Milestone M1 from spec/09-BUILD-PLAN.md with every M1 story in spec/07-USER-STORIES.md.
-Follow spec/AGENTS.md. Branch: feature/m1-scheduling. New migration 012_*, never edit old ones.
+Follow spec/AGENTS.md. Branch: feature/m1-scheduling. New migration 004_* (reserved for M1), never edit old ones.
 Screens: copy the layout of the artboards "جلسه‌ها — پیش رو (M1)" and "پیشنهاد جلسه (M1)" from spec/06-SCREENS-UX.md §Visual designs,
 using the existing classes in app/globals.css (.card .btn .chip …). Icons: line SVG, not emoji.
 Tests: add M1 scenarios to scripts/bots.mjs (bot3 proposes a weekly session to bot8; bot8 accepts; a stranger cannot see it)
@@ -38,7 +38,7 @@ If you like the result, give the JSON shape to Claude and it will plug it into l
 ---
 
 ## P0 — Setup (once, you do this by hand)
-1. In Supabase create two projects: `hamrah-dev` and `hamrah-e2e`. Run migrations `001…003` in both (SQL editor, in order).
+1. In Supabase create two projects: `hamrah-dev` and `hamrah-e2e`. (Both exist; restore them if they are paused.) Run every file in `supabase/migrations/` in both (SQL editor, in order).
 2. `copy .env.local.example .env.local` and fill the Supabase URL/keys of `hamrah-dev`. Keep `SMS_DEV_LOG=true`.
 3. Supabase → Authentication → Email Templates → Magic Link: `کد ورود شما: {{ .Token }}`.
 4. `npm install`, `npm run dev`, log in once, then `SEED_ADMIN_EMAIL=you@example.com npm run seed` (in PowerShell: `$env:SEED_ADMIN_EMAIL="you@example.com"; npm run seed`).
@@ -68,18 +68,17 @@ Replace `M1` / branch name for each milestone: `m0-baseline`, `m1-scheduling`, `
 Use this to review or continue it in Antigravity:
 ```
 Read spec/AGENTS.md, spec/10-OUTINGS.fa.md and spec/11-OUTINGS-SPEC.md, then the code listed in 11 §7.
-Check out branch mo-outings. Do not change migration 010 if it is merged; add 011_* instead.
+MO-1 is on main. Never change a merged migration; add the next free number instead.
 (1) Run supabase/tests/010_outings_test.sql against the e2e project and the e2e suite including e2e/outings.spec.ts.
 (2) Report any privacy invariant P1–P10 you can break as user B against user A.
 (3) Then implement MO-2 items from 11 §8 one at a time, starting with post-outing feedback. Show a plan first and wait for my OK.
 ```
 
-## P2-DH — «دورهمی» (built by Claude on branch `feature/dorehami`)
-After merging, the production database needs migration 020 once (Claude could not apply it to production):
+## P2-DH — «دورهمی» (built, on `main`)
+Migrations 020, 021, 023 and 024 are on the production database. Only with Maryam's yes:
 ```
-Read spec/AGENTS.md and spec/12-DOREHAMI.fa.md. Apply supabase/migrations/020_dorehami.sql to the PRODUCTION
-Supabase project, then 021_dorehami_prefs.sql (both idempotent; they need 001–003 and the tables of 010). Then run supabase/tests/020_dorehami_test.sql
-against hamrah-dev only, and npx playwright test e2e/dorehami.spec.ts against npm start. Tell me the results. Change nothing else.
+Read spec/AGENTS.md and spec/12-DOREHAMI.fa.md. Apply supabase/migrations/022_smart_plan_suggestions.sql and then
+025_privacy_and_access_hardening.sql to the PRODUCTION Supabase project. Run supabase/tests/*.sql against hamrah-dev only, and npx playwright test e2e/dorehami.spec.ts against npm start. Tell me the results. Change nothing else.
 ```
 
 ## P3 — Independent review (new conversation, after each milestone)
