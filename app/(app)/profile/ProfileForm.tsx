@@ -41,10 +41,12 @@ export default function ProfileForm({ profile }: { profile: Profile }) {
     if (!confirm('حساب و همه داده‌هایت برای همیشه حذف شود؟')) return;
     const res = await fetch('/api/account', { method: 'DELETE' });
     if (res.ok) { await supabase.auth.signOut(); window.location.href = '/login'; }
+    else alert('حذف حساب کامل نشد. لطفاً دوباره امتحان کن.');
   }
 
   async function exportData() {
     const res = await fetch('/api/account');
+    if (!res.ok) return alert('دریافت داده‌ها انجام نشد. لطفاً دوباره امتحان کن.');
     const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'hamrah-data.json'; a.click();

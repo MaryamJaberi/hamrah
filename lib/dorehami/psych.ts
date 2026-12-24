@@ -4,7 +4,8 @@
  *
  * PRIVACY CONTRACT:
  * - All test results live in `profile.data.psych` and are NEVER placed in `public_fields`.
- * - `GET /api/d/profiles` strips `psych` and `private_challenges` from all public responses.
+ * - `GET /api/d/profiles` returns no list of people; a shared profile never contains `psych` or `private_challenges`.
+ * - `POST /api/d/mutual-match` compares saved profiles of signed-in members and returns only "at least two equal".
  * - Compatibility badges only show aggregate warmth ("هم‌خوانی بالا") without revealing
  *   anyone else's hidden traits or vulnerabilities.
  */
