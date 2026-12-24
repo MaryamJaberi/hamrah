@@ -252,7 +252,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         </tbody>
       </table>`;
   }
-  let KNOWN_PROFILES = [];
+  let OWN_PROFILE = null;   // the signed-in person's saved profile; nobody else's profile is ever loaded in bulk
   let RECENT_MEETUPS = [];
   let profilesLoaded = false;
   let AUX_MAPS = [];
@@ -547,21 +547,40 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       } catch(e){}
     });
   }
-  async function loadKnownProfiles(){
-    if (profilesLoaded) return KNOWN_PROFILES;
+  async function loadHomeData(){
+    if (profilesLoaded) return;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 2500);
+    const getJson = async (url) => { const r = await fetch(url, { signal: ctrl.signal }); return r.ok ? r.json() : null; };
     try {
-      const r = await fetch("/api/d/profiles", { signal: ctrl.signal });
-      if (r.ok) {
-        const j = await r.json();
-        KNOWN_PROFILES = j.profiles || [];
-        RECENT_MEETUPS = j.recentMeetups || [];
-        profilesLoaded = true;
-      }
+      const [feed, own] = await Promise.all([getJson("/api/d/profiles"), USER ? getJson("/api/d/profiles?mine=1") : null]);
+      if (own) OWN_PROFILE = own.profile || null;
+      if (feed) { RECENT_MEETUPS = feed.recentMeetups || []; profilesLoaded = true; }
     } catch(e){}
     finally { clearTimeout(timer); }
-    return KNOWN_PROFILES;
+  }
+  // Saves my profile on the server. The returned key is what lets this browser change or delete it later.
+  // From the answer form, a different name on a shared phone means a different person, so it gets its own row.
+  async function saveProfile(prof, fromForm = false){
+    const last = store.get("dh_own") || {};
+    const own = fromForm && last.name && last.name !== prof.name ? {} : last;
+    const { email, ...data } = prof.data || {};   // the email stays in this browser
+    const res = await fetch("/api/d/profiles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: prof.name, data, public_fields: prof.public_fields, edit_token: own.edit || null })
+    });
+    if (!res.ok) throw new Error("profile_save_failed");
+    const j = await res.json();
+    store.set("dh_own", { id: j.id, edit: j.edit_token, name: prof.name });
+    profilesLoaded = false;
+    return j;
+  }
+  async function forgetProfile(){
+    const own = store.get("dh_own") || {};
+    if (own.edit || USER) await rpc("dh_delete_mine", { p_code: "__profiles__", p_edit: own.edit || null });
+    try { localStorage.removeItem("dh_own"); } catch(e){}
+    OWN_PROFILE = null;
   }
   const LABEL = {
     origin:"از کجا میاد", can_cities:"لوکیشن‌هایی که می‌تونه بیاد", time_locations:"مکان‌های متصل به زمان", modes:"وسیله", seats:"جای خالی در ماشین", max_min:"حداکثر زمان راه",
@@ -705,7 +724,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         title: "۳ سؤال کوتاه برای پیشنهادهای بهتر",
         body: "توی بخش «خودشناسی»، ۴ مینی‌تست کوتاه (فقط ۴۵ ثانیه) برای شناخت انرژی اجتماعی و ریتم دوستی خودت داریم.",
         points: [
-          "نتیجهٔ تست‌ها <b>۱۰۰٪ خصوصی</b> می‌مونه و هیچ‌کس دیگه نمی‌بینتش.",
+          "نتیجهٔ تست‌ها <b>خصوصی</b> می‌مونه و در پروفایلت نشون داده نمی‌شه.",
           "فقط کمک می‌کنه قرارهایی که به حال‌وهوات می‌خورن (مثلاً جمع‌های کوچک و آرام یا فعالیت‌های گروهی) برات بالاتر بیان.",
           "نتیجه‌اش برای خودت هم یه تصویر جالب و بی‌قضاوت از سبک دوستیت می‌سازه."
         ],
@@ -719,10 +738,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         body: "توی پروفایلت، اختیار تک‌تک اطلاعاتت دست خودته.",
         points: [
           "کنار هر بخش (شهرها، ساعت‌های آزاد، خط قرمزها، علایق) دکمهٔ <b>«👁️ بقیه ببینن»</b> یا <b>«🔒 فقط برای خودم»</b> هست.",
-          "توی <b>«دغدغه‌های مشترک (کاملاً محرمانه)»</b> می‌تونی مسیرهایی مثل ADHD، ورزش بدون قضاوت یا تازه‌وارد بودن رو انتخاب کنی.",
-          "هیچ‌کس این گزینه‌ها رو نمی‌بینه؛ فقط اگر نفر دیگه‌ای نزدیکت <b>دقیقاً همین مسیر</b> رو زده باشه و مرزهای سیگار/الکل‌تون بهم بخوره، به هم معرفیتون می‌کنیم 🌿"
+          "توی <b>«دغدغه‌های مشترک»</b> می‌تونی مسیرهایی مثل ADHD، ورزش بدون قضاوت یا تازه‌وارد بودن رو انتخاب کنی.",
+          "این گزینه‌ها توی پروفایلت دیده نمی‌شن؛ فقط عضوی که <b>همون گزینه</b> رو ذخیره کرده باشه اسمت و گزینهٔ مشترک رو می‌بینه 🌿"
         ],
-        ctaLabel: "👤 باز کردن پروفایل و بخش محرمانه",
+        ctaLabel: "👤 باز کردن پروفایل",
         ctaAction: "profile",
       },
     ];
@@ -831,10 +850,16 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
   async function deleteMeetupByCode(code: string, adminToken?: string | null) {
     if (!code) return false;
+    const tok = adminToken && adminToken !== "account" ? adminToken : null;
+    let res;
     try {
-      const tok = adminToken && adminToken !== "account" ? adminToken : null;
-      await rpc("dh_delete", { p_code: code, p_admin: tok }).catch(() => null);
-    } catch (e) {}
+      res = await fetch("/api/d/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, admin_token: tok, action: "delete" }),
+      });
+    } catch (e) { return false; }
+    if (!res.ok && res.status !== 404) return false;   // 404: already gone
     try { localStorage.removeItem("dh_" + code); } catch (e) {}
     try { localStorage.removeItem("dh_pick_" + code); } catch (e) {}
     RECENT_MEETUPS = RECENT_MEETUPS.filter(x => x.code !== code);
@@ -848,12 +873,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     const cached = store.get("dh_last");
     let p = initialProf;
     if (!p && cached && cached.name) {
-      const found = KNOWN_PROFILES.find(x => x.name.toLowerCase() === cached.name.toLowerCase());
-      p = found ? { ...found, data: { ...found.data, ...(cached.data || {}) }, email: cached.email || found.email || found.data?.email } : { name: cached.name, email: cached.email || cached.data?.email, data: cached.data || {}, public_fields: cached.pub || [] };
+      const found = OWN_PROFILE && OWN_PROFILE.name.toLowerCase() === cached.name.toLowerCase() ? OWN_PROFILE : null;
+      p = found ? { ...found, data: { ...found.data, ...(cached.data || {}) }, email: cached.email || cached.data?.email } : { name: cached.name, email: cached.email || cached.data?.email, data: cached.data || {}, public_fields: cached.pub || [] };
     }
     if (!p && USER && USER.name) {
-      const found = KNOWN_PROFILES.find(x => x.name.toLowerCase() === USER.name.toLowerCase());
-      p = found || { name: USER.name, data: PREFILL?.data || {}, public_fields: [] };
+      p = OWN_PROFILE || { name: USER.name, data: PREFILL?.data || {}, public_fields: [] };
     }
     const wrap = document.createElement("div");
     wrap.id = "dh_prof_modal";
@@ -904,8 +928,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       const emailVal = p?.email || d.email || "";
       const ORDER = ["origin","can_cities","free_windows","free_note","modes","max_min","activities","budget","diet","hobbies","age","job","about","question"];
       const tags = p ? ORDER.map(k => { const v = showVal(k, d[k]); return v ? `<span class="summary-tag"><b>${LABEL[k]}:</b>${esc(v)}</span>` : ""; }).filter(Boolean).join("") : "";
-      const shareUrl = p ? `${location.origin}/d?u=${encodeURIComponent(p.name)}` : "";
-      const shareTxt = p ? `پروفایل و ساعت‌های آزاد ${p.name} در دورهمی همراه 🌿:\n${shareUrl}` : "";
+      const ownId = store.get("dh_own")?.id || OWN_PROFILE?.id;
+      const shareUrl = p && ownId ? `${location.origin}/d?u=${encodeURIComponent(ownId)}` : "";
+      const shareTxt = shareUrl ? `پروفایل و ساعت‌های آزاد ${p.name} در دورهمی همراه 🌿:\n${shareUrl}` : "";
 
       const renderPsychPane = () => {
         if (activeQuizKey) {
@@ -917,7 +942,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                   <b style="font-size:15px">${quiz.icon} ${esc(quiz.title)}</b>
                   <button type="button" class="btn line sm" id="pq_back">← بازگشت</button>
                 </div>
-                <p class="tiny muted" style="margin:0 0 12px">${esc(quiz.sourceNote)} · نتیجه فقط برای خودت نمایش داده می‌شود و کاملاً مخفی می‌ماند.</p>
+                <p class="tiny muted" style="margin:0 0 12px">${esc(quiz.sourceNote)} · نتیجه فقط به خودت نشان داده می‌شود.</p>
                 ${quiz.questions.map((item, qi) => `
                   <div style="margin-bottom:12px;padding:10px;background:#fff;border:1px solid #ece7f9;border-radius:12px">
                     <b style="font-size:13px;display:block;margin-bottom:8px">${fa(qi + 1)}. ${esc(item.q)}</b>
@@ -938,10 +963,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           <div style="background:linear-gradient(135deg,#f8f5ff 0%,#eef7f6 100%);border:1.5px solid #d9d0f2;border-radius:14px;padding:12px 14px;margin-bottom:12px">
             <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
               <b style="font-size:14.5px;color:var(--p)">🧩 خودشناسی و تست‌های رایگان روانشناسی</b>
-              <span class="pill sm" style="background:#fff;color:var(--p)">🔒 ۱۰۰٪ مخفی</span>
+              <span class="pill sm" style="background:#fff;color:var(--p)">🔒 خصوصی</span>
             </div>
             <p class="tiny muted" style="margin:0;line-height:1.65">
-              این تست‌های کوتاه و علمی (بر پایهٔ مدل‌های معتبر روانشناسی) فقط برای شناخت بهتر خودت هستند. <b>هیچ‌کس دیگر نتیجهٔ تستت را نمی‌بیند</b>؛ فقط الگوریتم «همراه» از آن استفاده می‌کند تا ایونت‌ها و هم‌مسیرهای سازگارتر را برایت بالاتر بیاورد.
+              این تست‌های کوتاه و علمی (بر پایهٔ مدل‌های معتبر روانشناسی) فقط برای شناخت بهتر خودت هستند. <b>هیچ‌کس دیگر نتیجهٔ تستت را نمی‌بیند</b>؛ «همراه» از آن فقط برای مرتب کردن قرارها و پیدا کردن هم‌مسیر استفاده می‌کند. در نتیجهٔ هم‌مسیر، عضوی که دست‌کم دو نتیجهٔ یکسان با تو دارد «هم‌خوانی بالا» را کنار اسمت می‌بیند.
             </p>
           </div>
           <div style="display:flex;flex-direction:column;gap:10px">
@@ -1081,17 +1106,6 @@ export function mount(root: HTMLElement, opts: DhOptions) {
               <p class="tiny muted" style="margin:0 0 10px">با ورود (ایمیل یا شماره موبایل) پروفایل و ایونت‌هایت در همهٔ دستگاه‌ها ذخیره می‌شود:</p>
               <a href="/login?next=${encodeURIComponent(location.pathname + location.search)}" data-ext="1" data-login="1" class="btn sm block">ورود / ثبت‌نام در همراه ←</a>
             `}
-            ${KNOWN_PROFILES.length ? `
-              <details style="margin-top:10px;padding-top:8px;border-top:1px dashed #d8caec">
-                <summary class="tiny" style="cursor:pointer;color:var(--p);font-weight:700">پروفایل‌های ذخیره‌شدهٔ دوستان (${KNOWN_PROFILES.map(x=>esc(x.name)).join("، ")})</summary>
-                <div class="prof-grid" style="margin-top:6px">
-                  ${KNOWN_PROFILES.map(kp => `
-                    <div class="prof-btn ${(p && p.name===kp.name)?"on":""}" data-pmpick="${esc(kp.name)}">
-                      <div class="av-sm" style="background:${colorOf(kp.name)}">${esc(kp.name.slice(0,1))}</div>
-                      <div class="nm">${esc(kp.name)}</div>
-                    </div>`).join("")}
-                </div>
-              </details>` : ""}
           </div>
 
           ${p ? `
@@ -1100,7 +1114,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                 <div class="av-sm" style="background:${colorOf(p.name)};width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800">${esc(p.name.slice(0,1))}</div>
                 <div>
                   <b style="font-size:16px;display:block">${esc(p.name)}</b>
-                  <small class="muted">${emailVal ? `📧 متصل به <bdi dir="ltr">${esc(emailVal)}</bdi>` : "ذخیره روی همین گوشی"}</small>
+                  <small class="muted">${emailVal ? `📧 متصل به <bdi dir="ltr">${esc(emailVal)}</bdi>` : ownId ? "ذخیره‌شده" : "ذخیره روی همین گوشی"}</small>
                 </div>
               </div>
               <button type="button" class="btn line sm" id="pm_logout">خروج از پروفایل</button>
@@ -1155,11 +1169,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
               <div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#f8f5ff 0%,#eef7f6 100%);border:1.5px solid #d9d0f2">
                 <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:4px">
-                  <b style="font-size:13.5px;color:var(--p)">🔒 بخش محرمانه (فقط بین تو و سیستم)</b>
-                  <span class="pill sm" style="background:#fff;color:var(--p)">همیشه پنهان</span>
+                  <b style="font-size:13.5px;color:var(--p)">🔒 دغدغه‌های مشترک</b>
+                  <span class="pill sm" style="background:#fff;color:var(--p)">در پروفایلت نشان داده نمی‌شود</span>
                 </div>
                 <p class="tiny muted" style="margin:0 0 8px;line-height:1.6">
-                  هیچ‌کس دیگر این گزینه‌ها را نمی‌بیند. فقط اگر نفر دیگری دقیقاً همین مسیر را انتخاب کرده باشد و شهر یا محدودیت‌هایتان بهم بخورد، سیستم هر دویتان را به هم معرفی می‌کند:
+                  این گزینه‌ها در پروفایلت دیده نمی‌شوند. ولی اگر وارد حسابت شوی و ذخیره کنی، هر عضوی که <b>همان گزینه</b> را ذخیره کرده باشد اسمت و آن گزینهٔ مشترک را می‌بیند. اگر نمی‌خواهی کسی بداند، انتخابش نکن:
                 </p>
                 <div class="chips-scroll" id="hp_pchal_chips" style="margin:4px 0 8px">
                   ${Object.entries(PRIVATE_CHALLENGES).map(([k, lbl]) => {
@@ -1168,19 +1182,22 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                   }).join("")}
                 </div>
                 <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px">
-                  <button type="button" class="btn ghost sm" id="hp_match_btn">✨ پیدا کردن هم‌مسیرِ امن نزدیک من</button>
-                  <span class="tiny muted" id="hp_match_hint">معرفی فقط در صورت اشتراک دوطرفه</span>
+                  ${USER
+                    ? `<button type="button" class="btn ghost sm" id="hp_match_btn">✨ ذخیره و پیدا کردن هم‌مسیر</button>`
+                    : `<a class="btn ghost sm" id="hp_match_login" href="/login?next=${encodeURIComponent(location.pathname + location.search)}" data-ext="1" data-login="1">🔐 برای پیدا کردن هم‌مسیر وارد شو</a>`}
+                  <span class="tiny muted" id="hp_match_hint">حداکثر ۳ گزینه · فقط بین کسانی که حساب دارند</span>
                 </div>
                 <div id="hp_match_results" style="margin-top:8px"></div>
               </div>
 
               <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
                 <button class="btn block" id="hp_save">💾 ذخیرهٔ پروفایل من</button>
-                <div class="row" style="gap:6px">
+                <p class="tiny muted" style="margin:0">هر کس لینک پروفایلت را داشته باشد، اسمت و بخش‌هایی را می‌بیند که «👁️ بقیه ببینن» هستند.</p>
+                ${shareUrl ? `<div class="row" style="gap:6px">
                   <button class="btn ghost sm grow" id="hp_share">🔗 کپی لینک</button>
                   <a class="btn wa sm grow" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareTxt)}">واتس‌اپ</a>
                   <a class="btn ghost sm grow" style="background:#e8f4fd;color:#0077b5" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(`زمان‌ها و شهرهای آزاد ${p.name} در همراه 🌿`)}">تلگرام</a>
-                </div>
+                </div>` : `<p class="tiny muted" style="margin:0">برای گرفتن لینک، اول پروفایلت را ذخیره کن.</p>`}
               </div>
             </div>
           ` : `
@@ -1234,7 +1251,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             if (!confirm(msg)) return;
             btn.disabled = true;
             if (isOwn) {
-              await deleteMeetupByCode(code, adm);
+              if (!(await deleteMeetupByCode(code, adm))) { btn.disabled = false; toast("پاک نشد. دوباره امتحان کن."); return; }
               if (Array.isArray(myServerMeetups)) myServerMeetups = myServerMeetups.filter(x => x.code !== code);
               toast("قرار پاک شد ✓");
             } else {
@@ -1282,11 +1299,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             const safePub = (prof.public_fields || []).filter((f: string) => f !== "private_challenges" && f !== "psych");
             store.set("dh_last", { name: prof.name, email: prof.email || "", data: prof.data, pub: safePub, saved: true });
             if (prof.name && prof.name !== "مهمان") {
-              fetch("/api/d/profiles", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: prof.name, email: prof.email || null, data: prof.data, public_fields: safePub })
-              }).catch(() => {});
+              saveProfile({ name: prof.name, data: prof.data, public_fields: safePub }).catch(() => {});
             }
             activeQuizKey = null;
             dirtyForHost = true;
@@ -1307,51 +1320,6 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         };
         return;
       }
-
-      wrap.querySelectorAll("[data-pmpick]").forEach(el => el.onclick = () => {
-        const kp = KNOWN_PROFILES.find(x => x.name === el.dataset.pmpick);
-        if (kp) {
-          p = JSON.parse(JSON.stringify(kp));
-          store.set("dh_last", { name: p.name, email: p.email || p.data?.email || "", data: p.data || {}, pub: p.public_fields || [], saved: true });
-          if ($("#c_org") && !$("#c_org").value) $("#c_org").value = p.name;
-          drawModal();
-          const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل ${p.name}`;
-        }
-      });
-
-      const pmLoadBtn = wrap.querySelector("#pm_load_btn");
-      if (pmLoadBtn) pmLoadBtn.onclick = async () => {
-        const em = wrap.querySelector("#pm_email").value.trim().toLowerCase();
-        const nm = wrap.querySelector("#pm_name").value.trim();
-        if (!em && !nm) return toast("نام یا جیمیلت را وارد کن");
-        let found = null;
-        if (em) {
-          found = KNOWN_PROFILES.find(x => (x.email || x.data?.email || "").toLowerCase() === em);
-          if (!found) {
-            try {
-              const r = await fetch(`/api/d/profiles?email=${encodeURIComponent(em)}`);
-              if (r.ok) { const j = await r.json(); if (j.profile) found = j.profile; }
-            } catch(e){}
-          }
-        }
-        if (!found && nm) {
-          found = KNOWN_PROFILES.find(x => x.name.toLowerCase() === nm.toLowerCase());
-        }
-        if (found) {
-          p = JSON.parse(JSON.stringify(found));
-          p.data = p.data || {};
-          if (em) { p.email = em; p.data.email = em; }
-          if (nm) p.name = nm;
-        } else {
-          p = { name: nm || em.split("@")[0], email: em, data: { email: em, free_windows: [], can_cities: [], max_min: 45 }, public_fields: ["origin","can_cities","free_windows","activities","hobbies","email"] };
-          KNOWN_PROFILES.push(p);
-        }
-        store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields || [], saved: true });
-        if ($("#c_org")) $("#c_org").value = p.name;
-        const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل ${p.name}${p.email?" ✓":""}`;
-        drawModal();
-        toast(`پروفایل ${p.name} فعال شد ✓`);
-      };
 
       if (p) {
         p.data = p.data || {};
@@ -1380,8 +1348,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         mountZoneMap("hp_map", p.data, { onToggleCity: (c) => toggleHpCity(c.key) });
 
         const lo = wrap.querySelector("#pm_logout");
-        if (lo) lo.onclick = () => {
-          try { localStorage.removeItem("dh_last"); } catch(e){}
+        if (lo) lo.onclick = async () => {
+          if (!USER && store.get("dh_own") && confirm("پروفایلت از روی سرور هم پاک شود؟")) {
+            try { await forgetProfile(); } catch(e){ toast(errMsg(e)); return; }
+          }
+          try { localStorage.removeItem("dh_last"); localStorage.removeItem("dh_own"); } catch(e){}
           p = null;
           dirtyForHost = true;
           const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 پروفایل`;
@@ -1401,14 +1372,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           if ($("#c_org") && !$("#c_org").value && p.name) $("#c_org").value = p.name;
           dirtyForHost = true;
           try {
-            const res = await fetch("/api/d/profiles", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: p.name, email: p.email || null, data: p.data, public_fields: safePub })
-            });
-            if (res.ok) toast("پروفایل و تنظیمات حریم خصوصی ذخیره شد ✓");
-            else toast("روی همین گوشی ذخیره شد ✓ (همگام‌سازی سرور انجام نشد)");
-          } catch(e) { toast("روی همین گوشی ذخیره شد ✓ (اتصال سرور برقرار نبود)"); }
+            await saveProfile({ name: p.name, data: p.data, public_fields: safePub });
+            toast("پروفایل و تنظیمات حریم خصوصی ذخیره شد ✓");
+            drawModal();
+          } catch(e) { toast("روی همین گوشی ذخیره شد ✓ (همگام‌سازی سرور انجام نشد)"); }
           saveBtn.disabled = false;
         };
 
@@ -1426,10 +1393,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             const isOn = keys.some(k => p.public_fields.includes(k));
             if (isOn) {
               p.public_fields = p.public_fields.filter((f: string) => !keys.includes(f));
-              toast("🔒 خصوصی شد — بقیه نمی‌بینن");
+              toast("🔒 خصوصی شد؛ «ذخیرهٔ پروفایل من» را هم بزن");
             } else {
               p.public_fields = Array.from(new Set([...p.public_fields, ...keys])).filter((f: string) => f !== "private_challenges" && f !== "psych");
-              toast("👁️ الان برای بقیه قابل دیدنه");
+              toast("👁️ عمومی شد؛ «ذخیرهٔ پروفایل من» را هم بزن");
             }
             dirtyForHost = true;
             store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields, saved: true });
@@ -1468,6 +1435,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           el.onclick = () => {
             const k = el.dataset.pchal;
             const arr = Array.isArray(p.data.private_challenges) ? p.data.private_challenges : [];
+            if (!arr.includes(k) && arr.length >= 3) { toast("حداکثر ۳ گزینه می‌توانی انتخاب کنی"); return; }
             p.data.private_challenges = arr.includes(k) ? arr.filter((x: string) => x !== k) : [...arr, k];
             dirtyForHost = true;
             store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields || DEFAULT_PUB, saved: true });
@@ -1484,34 +1452,25 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             toast("حداقل یک گزینهٔ محرمانه انتخاب کن یا یک تست خودشناسی بده");
             return;
           }
+          if (chals.length > 3) { toast("حداکثر ۳ گزینه می‌توانی انتخاب کنی"); return; }
           matchBtn.disabled = true;
-          if (resBox) resBox.innerHTML = `<p class="tiny muted">در حال بررسی امن و دوطرفه...</p>`;
+          if (resBox) resBox.innerHTML = `<p class="tiny muted">در حال جستجو…</p>`;
           try {
-            const myCities = [...(p.data.can_cities || []), ...(p.data.origin?.key ? [p.data.origin.key] : [])];
-            const myHobbies = [...(p.data.hobbies || []), ...(p.data.activities || [])];
-            const r = await fetch("/api/d/mutual-match", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                name: p.name,
-                challenges: chals,
-                cities: myCities,
-                hobbies: myHobbies,
-                smoke: p.data.smoke || "",
-                alcohol: p.data.alcohol || "",
-                psych: myPsych,
-              }),
-            });
+            // the server compares only saved profiles, so mine is saved first
+            const safePub = (p.public_fields || DEFAULT_PUB).filter((f: string) => f !== "private_challenges" && f !== "psych" && f !== "email");
+            await saveProfile({ name: p.name, data: p.data, public_fields: safePub });
+            const r = await fetch("/api/d/mutual-match", { method: "POST" });
+            if (!r.ok) throw new Error("match_failed");
             const j = await r.json();
             const list = Array.isArray(j.matches) ? j.matches : [];
             if (!resBox) return;
             if (!list.length) {
               resBox.innerHTML = `<div style="background:#fff;border:1px solid #e2daf5;border-radius:10px;padding:10px;font-size:12.5px;line-height:1.65;color:#4a3f66">
-                🌱 هنوز هم‌مسیرِ مشترکی پیدا نشد — دکمهٔ <b>ذخیرهٔ پروفایل من</b> را بزن تا به محض اینکه نفر دیگری با همین مسیر و محدودیت‌های سازگار اضافه شد، به هم معرفی شوید.
+                🌱 هنوز هم‌مسیرِ مشترکی پیدا نشد. پروفایلت ذخیره شد؛ بعداً دوباره همین دکمه را بزن.
               </div>`;
             } else {
               resBox.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">
-                <span class="tiny" style="color:var(--ok);font-weight:700">✨ ${fa(list.length)} هم‌مسیرِ امن و مشترک پیدا شد (فقط اشتراک‌های دوطرفه نمایش داده شده):</span>
+                <span class="tiny" style="color:var(--ok);font-weight:700">✨ ${fa(list.length)} هم‌مسیر پیدا شد (فقط گزینه‌های مشترک نمایش داده شده):</span>
                 ${list.map((m: any) => {
                   const cBadges = (m.shared_challenges || []).map((c: string) => `<span class="pill sm" style="background:#f3edff;color:var(--p)">${esc(PRIVATE_CHALLENGES[c] || c)}</span>`).join("");
                   const psychBadge = m.psych_fit ? `<span class="pill sm" style="background:#eefbf6;color:#0e5f4d">🧩 هم‌خوانی شخصیتی بالا</span>` : "";
@@ -1520,7 +1479,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                   return `<div style="background:#fff;border:1px solid #dfd7f3;border-radius:12px;padding:10px 12px">
                     <div class="row" style="justify-content:space-between;margin-bottom:4px">
                       <b style="font-size:14px">${esc(m.name)}</b>
-                      <span class="tiny muted">هم‌مسیر امن</span>
+                      <span class="tiny muted">هم‌مسیر</span>
                     </div>
                     <div class="row" style="flex-wrap:wrap;gap:4px">${cBadges}${psychBadge}${cityBadges}${hobbyBadges}</div>
                   </div>`;
@@ -1618,7 +1577,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     const q = new URLSearchParams(location.search);
     const sharedUser = q.get("u");
     let mine = localItems();
-    await loadKnownProfiles();
+    await loadHomeData();
     if (USER) {
       try {
         const server = await rpc("dh_my_meetups", {}) || [];
@@ -1634,7 +1593,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         if (rm.title) ex.title = rm.title;
         if (rm.organizer_name) ex.organizer_name = rm.organizer_name;
         if (rm.count != null) ex.count = rm.count;
-        if (rm.final !== undefined) ex.final = rm.final;
+        if (rm.final !== undefined && !ex.final) ex.final = rm.final;   // the feed copy leaves out the exact place
         if (rm.expires_at !== undefined) ex.expires_at = rm.expires_at;
         if (rm.is_archived !== undefined) ex.is_archived = rm.is_archived;
       }
@@ -1646,7 +1605,15 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     const myEmail = cached?.email || cached?.data?.email || "";
     const myProfData = (cached?.data && typeof cached.data === "object") ? cached.data : (PREFILL?.data || null);
     const myPsychCount = myProfData?.psych ? Object.keys(myProfData.psych).filter(k => Boolean(myProfData.psych[k])).length : 0;
-    const sharedProf = sharedUser ? KNOWN_PROFILES.find(p => p.name.toLowerCase() === sharedUser.trim().toLowerCase()) : null;
+    let sharedProf = null;
+    if (sharedUser) {
+      try {
+        const r = await fetch(`/api/d/profiles?id=${encodeURIComponent(sharedUser.trim())}`);
+        if (r.ok) sharedProf = (await r.json()).profile;
+      } catch(e){}
+      if (dead) return;
+      if (!sharedProf) toast("این لینک پروفایل پیدا نشد. از دوستت لینک تازه بگیر.");
+    }
 
     // Opt-in privacy gate: events tagged `nl_friendly` are ONLY visible in lists to their creator or users who explicitly opted in
     const myNlOk = myProfData?.weed === "fine" || myProfData?.weed === "use";
@@ -1959,14 +1926,14 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     `;
     bindLoginLinks();
     if (sharedProf) {
-      // Read-only safe viewer for shared profile links (?u=<name>) — never exposes owner edit controls or hidden fields
+      // Read-only safe viewer for shared profile links (?u=<id>) — never exposes owner edit controls or hidden fields
       const sw = document.createElement("div");
       sw.id = "dh_shared_prof_modal";
       sw.className = "drawer-backdrop";
       const spData = sharedProf.data || {};
       const spPub = new Set(Array.isArray(sharedProf.public_fields) ? sharedProf.public_fields : []);
       const SAFE_ORDER = ["origin", "can_cities", "free_windows", "activities", "hobbies", "about"];
-      const spTags = SAFE_ORDER.filter(k => spPub.has(k) || k === "can_cities" || k === "free_windows")
+      const spTags = SAFE_ORDER.filter(k => spPub.has(k))
         .map(k => { const v = showVal(k, spData[k]); return v ? `<span class="summary-tag"><b>${LABEL[k]}:</b> <bdi>${esc(v)}</bdi></span>` : ""; })
         .filter(Boolean).join("");
       sw.innerHTML = `<div class="drawer">
@@ -2011,7 +1978,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         ev.stopPropagation();
         if (!confirm("این قرار برای همیشه پاک شود؟")) return;
         btn.disabled = true;
-        await deleteMeetupByCode(btn.dataset.feedDel, btn.dataset.feedAdm);
+        if (!(await deleteMeetupByCode(btn.dataset.feedDel, btn.dataset.feedAdm))) { btn.disabled = false; toast("پاک نشد. دوباره امتحان کن."); return; }
         toast("قرار پاک شد ✓");
         homePage();
       };
@@ -2112,21 +2079,22 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     if ($("#join_code_inp")) $("#join_code_inp").onkeydown = (ev) => { if (ev.key === "Enter") goJoinCode(); };
 
     // remembered answers can be forgotten any time
-    const hasLast = USER ? !!(PREFILL && PREFILL.saved) : !!store.get("dh_last");
-    if (hasLast) {
+    const hasLast = USER ? !!(PREFILL && PREFILL.saved) : !!(store.get("dh_last") || store.get("dh_own"));
+    if (hasLast || OWN_PROFILE) {
       const box = document.createElement("div");
       box.style.cssText = "text-align:center;padding:10px 4px;margin-top:12px;";
       box.innerHTML = `
         <div style="font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;background:#f5f3fc;padding:6px 14px;border-radius:20px;border:1px solid #e7e2f5">
-          <span>🧠 تنظیماتت روی گوشی ذخیره است</span> · 
-          <button type="button" id="dh_forget" style="background:none;border:none;color:var(--p);cursor:pointer;font-weight:700;font-size:12px;padding:0;text-decoration:underline">پاک کردن حافظه</button>
+          <span>🧠 پروفایل و جواب‌هایت ذخیره است</span> · 
+          <button type="button" id="dh_forget" style="background:none;border:none;color:var(--p);cursor:pointer;font-weight:700;font-size:12px;padding:0;text-decoration:underline">پاک کردن</button>
         </div>
       `;
       app.appendChild(box);
       $("#dh_forget").onclick = async () => {
-        if (!confirm("جواب‌های ذخیره‌شده پاک شود؟ جواب‌هایی که در دورهمی‌ها داده‌ای سر جایشان می‌مانند.")) return;
+        if (!confirm("پروفایل و جواب‌های ذخیره‌شده از روی گوشی و سرور پاک شود؟ جواب‌هایی که در دورهمی‌ها داده‌ای سر جایشان می‌مانند.")) return;
         try {
           if (USER) { const { error } = await sb.from("dh_member_prefs").delete().eq("user_id", USER.id); if (error) throw error; if (PREFILL) { PREFILL.saved = false; PREFILL.data = {}; } }
+          await forgetProfile();
           try { localStorage.removeItem("dh_last"); } catch(e){}
           box.remove(); toast("پاک شد");
         } catch(e){ toast(errMsg(e)); }
@@ -2432,6 +2400,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     M.options = Array.isArray(M.options) ? M.options : [];
     const s = store.get("dh_"+code) || {};
     if (M.is_admin && M.admin_token) ADMIN = M.admin_token;
+    if (M.final?.location?.place_hidden && s.edit) {   // people who answered may see the exact place
+      try { const mine = await rpc("dh_mine", {p_code:code, p_edit:s.edit}); if (mine?.place) M.final.location.place = mine.place; } catch(e){}
+    }
     if (M.my_edit) s.edit = M.my_edit;                // signed in: my answer follows me across devices
     store.set("dh_"+code, {...s, title:M.title, admin: M.is_admin ? ADMIN : s.admin});
     if (!M.is_admin) ADMIN = null;
@@ -2533,10 +2504,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
   /* ============ the form (wizard) ============ */
   async function formPage(edit){
-    await loadKnownProfiles();
+    await loadHomeData();
     let D = {}, PUB = new Set(["about","hobbies","activities","langs","question","origin","modes","avail"]), NAME = "";
     if (edit){
-      try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set(mine.public_fields||[]); NAME = mine.name; } } catch(e){}
+      try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set((mine.public_fields||[]).filter(k => k !== "night_alone").map(groupOf)); NAME = mine.name; } } catch(e){}
     }
     // Remembered answers: a member's saved answers (server) or, for guests, this browser's last answers.
     // With them the form opens in quick mode: name → days → review; every section stays one tap away.
@@ -2577,9 +2548,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           : prefilled?`<div class="note">✨ چند جواب را از پروفایل «همراه»ت پر کردم. هر کدام را خواستی عوض کن.</div>`:""}
         <label class="f">اسمت</label>
         <input type="text" id="f_name" maxlength="40" value="${esc(NAME)}" placeholder="مثلاً مریم یا سارا">
-        <label class="f">📧 جیمیل / ایمیل (اختیاری — برای اینکه پروفایلت دائمی شود و دفعهٔ بعد خودکار پر شود)</label>
+        <label class="f">📧 ایمیل (اختیاری؛ فقط روی همین دستگاه می‌ماند. برای داشتن پروفایل در همهٔ دستگاه‌ها وارد حساب همراه شو)</label>
         <input type="email" id="f_email" class="ltr" maxlength="120" value="${esc(D.email || "")}" placeholder="you@gmail.com">
-        <div class="okbox" style="margin-top:10px">🔒 زیر هر سؤال یک کلید هست: <b>«به بقیه نشان بده»</b>. اگر خاموش باشد، جوابت فقط به‌صورت بی‌نام در حساب‌ها می‌آید.</div>`,
+        <div class="okbox" style="margin-top:10px">🔒 زیر هر سؤال یک کلید هست: <b>«به بقیه نشان بده»</b>. اگر خاموش باشد، جوابت فقط به‌صورت بی‌نام در حساب‌ها می‌آید. در جمع‌های خیلی کوچک شاید بشود حدس زد جواب مال کیست.</div>`,
         after: () => {},
         read: () => {
           NAME = $("#f_name").value.trim();
@@ -2588,8 +2559,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           if (!NAME && em) NAME = em.split("@")[0];
           if (!NAME) return "اسمت را بنویس 🙂";
           if (!prefilled && !edit) {
-            const match = (em && KNOWN_PROFILES.find(x => (x.email || x.data?.email || "").toLowerCase() === em))
-              || KNOWN_PROFILES.find(x => x.name.toLowerCase() === NAME.toLowerCase());
+            const match = OWN_PROFILE && OWN_PROFILE.name.toLowerCase() === NAME.toLowerCase() ? OWN_PROFILE : null;
             if (match && match.data) {
               D = {...JSON.parse(JSON.stringify(match.data)), ...(em ? {email: em} : {}), avail: D.avail || {}};
               if (match.public_fields && match.public_fields.length) PUB = new Set(match.public_fields.map(groupOf));
@@ -2869,11 +2839,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           <h3>🔒 خصوصی (فقط بی‌نام در حساب‌ها)</h3>${priv.join("") || '<p class="tiny">هیچ چیز</p>'}
           <p class="tiny" style="margin-top:10px">برای عوض کردن هر بخش، دکمه‌اش را بالا بزن. بعداً هم می‌توانی فرمت را ویرایش یا پاک کنی.${USER?" این جواب‌ها برای دورهمی بعدی‌ات هم یادم می‌ماند (به‌جز روزها).":""}</p>`; }},
     ];
-    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until","night_alone"], activities:["activities","budget"],
+    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until"], activities:["activities","budget"],
       diet:["diet","allergy","dislikes"], life:["alcohol","smoke","weed"], more:["langs","bring","photo","quiet","access"],
       age:["age"], job:["job"], contact:["contact"]};
     function groupOf(k){ for (const [g,ks] of Object.entries(GROUPS)) if (ks.includes(k)) return g; return k; }
-    if (!edit && seed && seed.pub) PUB = new Set(seed.pub.map(groupOf));   // saved field list → toggle groups
+    if (!edit && seed && seed.pub) PUB = new Set(seed.pub.filter(k => k !== "night_alone").map(groupOf));   // saved field list → toggle groups
     const idx = k => steps.findIndex(x => x.k === k);
     // quick mode path: hi → avail → review
     const nextIdx = (cur) => quick ? (steps[cur].k === "hi" ? idx("avail") : steps[cur].k === "avail" ? idx("review") : cur + 1) : cur + 1;
@@ -2923,15 +2893,16 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       const b = $("#f_next"); b.disabled = true; b.innerHTML = `<span class="spin"></span>`;
       const pubFields = []; for (const [g,ks] of Object.entries(GROUPS)) if (PUB.has(g)) pubFields.push(...ks);
       ["about","hobbies","question"].forEach(k => pubFields.push(k));  // these are only asked to be shared
-      const clean = {}; for (const [k,v] of Object.entries(D)) if (k !== "private_challenges" && k !== "psych" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) clean[k] = v;
+      const clean = {}; for (const [k,v] of Object.entries(D)) if (k !== "private_challenges" && k !== "psych" && k !== "email" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) clean[k] = v;
       try {
         const r = await rpc("dh_respond", {p_code:CODE, p_edit:edit||null, p_name:NAME, p_data:clean, p_public:pubFields});
         store.set("dh_"+CODE, {...(store.get("dh_"+CODE)||{}), title:M.title, edit:r.edit_token, name:NAME});
         const keep = {...clean}; delete keep.avail;
+        if (D.email) keep.email = D.email;
         if (D.private_challenges) keep.private_challenges = D.private_challenges;
         if (D.psych) keep.psych = D.psych;
         if (!USER) { store.set("dh_last", {name:NAME, email:keep.email||"", data:keep, pub:pubFields, saved:true}); }
-        fetch("/api/d/profiles", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name:NAME, email:keep.email||null, data:keep, public_fields:pubFields})}).catch(()=>{});
+        saveProfile({name:NAME, data:keep, public_fields:pubFields}, true).catch(()=>{});
         profilesLoaded = false;
         toast("ثبت شد ✓"); go(`/d/${CODE}?tab=result`);
       } catch(e){ $("#f_err").innerHTML = `<div class="err">${esc(errMsg(e))}</div>`; b.disabled=false; b.textContent="دوباره امتحان کن"; }
@@ -2950,19 +2921,20 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       return {i, o, y, m, no, score: y + m*0.5};
     }).sort((a,b) => b.score - a.score || a.no - b.no);
 
-    // open time windows & preferred cities (from people + KNOWN_PROFILES fallback)
+    // Open time windows & preferred cities. Counts come from the nameless rows, names only from public answers.
     const winCounts = {};
     const cityVotes = {};
     const freeNotes = [];
     const timeLocNotes = [];
+    const counted = rows.some(r => "free_windows" in r) ? rows : people;   // before migration 025 the rows lack these two
+    counted.forEach(r => {
+      (r.free_windows || []).forEach(w => { winCounts[w] = winCounts[w] || {w, count:0, names:[]}; winCounts[w].count++; });
+      (r.can_cities || []).forEach(c => { cityVotes[c] = (cityVotes[c] || 0) + 1; });
+    });
     people.forEach(p => {
-      const kp = KNOWN_PROFILES.find(x => x.name.toLowerCase() === (p.name||"").toLowerCase());
-      const fw = (p.free_windows && p.free_windows.length) ? p.free_windows : (kp?.data?.free_windows || []);
-      const cc = (p.can_cities && p.can_cities.length) ? p.can_cities : (kp?.data?.can_cities || (p.origin?.key ? [p.origin.key] : []));
-      const fn = p.free_note || kp?.data?.free_note;
-      const tl = (p.time_locations && p.time_locations.length) ? p.time_locations : (kp?.data?.time_locations || []);
-      fw.forEach(w => { winCounts[w] = winCounts[w] || {w, count:0, names:[]}; winCounts[w].count++; winCounts[w].names.push(p.name); });
-      cc.forEach(c => { cityVotes[c] = (cityVotes[c] || 0) + 1; });
+      const fn = p.free_note, tl = p.time_locations || [];
+      (p.free_windows || []).forEach(w => { if (winCounts[w]) winCounts[w].names.push(p.name); });
+      if (!(p.can_cities && p.can_cities.length) && p.origin?.key) cityVotes[p.origin.key] = (cityVotes[p.origin.key] || 0) + 1;
       tl.forEach(r => {
         if (r && r.city) {
           cityVotes[r.city] = (cityVotes[r.city] || 0) + 1;
@@ -2975,12 +2947,13 @@ export function mount(root: HTMLElement, opts: DhOptions) {
 
     // place
     const withO = rows.filter(r => r.origin && r.origin.lat);
+    const nightCareAny = rows.some(r => r.night_alone === "early" || r.night_alone === "ride");
     const hubs = CITIES.filter(c => c.meet).map(h => {
       const per = withO.map(r => {
         const modes = (r.modes && r.modes.length) ? r.modes : ["ov"];
         const times = modes.map(md => ({md, t: travel({...r.origin, station: r.origin.station !== false}, h, md)}));
         times.sort((a,b)=>a.t-b.t); const best = times[0];
-        let t = best.t; if (r.night_alone === "early" || r.night_alone === "ride") t *= 1.1;
+        const t = nightCareAny ? best.t * 1.1 : best.t;   // night_alone is shuffled separately, so it weighs on the whole group
         return {t: best.t, w: t, md: best.md, max: r.max_min || 60, over: best.t > (r.max_min || 60)};
       });
       const maxT = per.length ? Math.max(...per.map(p=>p.t)) : 0;
@@ -3174,7 +3147,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             <b class="tiny">🗓️ بهترین بازه‌های زمانی مشترک از روی ساعت‌های آزاد بچه‌ها:</b>
             ${A.winSorted.slice(0,5).map((w,k)=>`<div class="slot"><span class="lbl">${k===0?"⭐ ":""}${esc(fmtWin(w.w))}</span>
               <span class="meter"><i style="width:${A.n?w.count/A.n*100:0}%"></i></span>
-              <span class="tiny" style="min-width:110px">${fa(w.count)} نفر (${esc(w.names.join("، "))})</span></div>`).join("")}
+              <span class="tiny" style="min-width:110px">${fa(w.count)} نفر${w.names.length ? ` (${esc(w.names.join("، "))})` : ""}</span></div>`).join("")}
           </div>` : (!A.slots.length ? `<p class="muted">وقتی بچه‌ها ساعت‌ها و روزهای آزادشان را در فرم علامت بزنند، بهترین زمان مشترک اینجا پیشنهاد می‌شود.</p>` : "")}
         ${A.freeNotes.length ? `<div style="margin-top:8px">${A.freeNotes.map(fn=>`<div class="tiny">⏰ <b>${esc(fn.name)}:</b> ${esc(fn.note)}</div>`).join("")}</div>` : ""}
         ${(A.timeLocNotes && A.timeLocNotes.length) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)"><b class="tiny">🔗 مکان‌های متصل به زمانِ بچه‌ها:</b>${A.timeLocNotes.map(tl=>`<div class="tiny">📍 <b>${esc(tl.name)}:</b> ${esc(tl.text)}</div>`).join("")}</div>` : ""}
@@ -3339,7 +3312,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       const rows = ORDER.map(k => { const v = showVal(k, p[k]); return v ? `<div class="kv"><b>${LABEL[k]}:</b> <bdi>${esc(v)}</bdi></div>` : ""; }).join("");
       const days = p.avail ? M.options.map((o,i)=>p.avail[i]==="yes"?fmtOpt(o):null).filter(Boolean) : [];
       return `<div class="card person"><div class="av" style="background:${colorOf(p.name)}">${esc([...p.name][0]||"?")}</div>
-        <div class="grow"><div class="row" style="justify-content:space-between"><b style="font-size:16px">${esc(p.name)}</b><a class="tiny" href="/d?u=${encodeURIComponent(p.name)}">🔗 پروفایل</a></div>${rows || '<div class="tiny">بقیهٔ جواب‌ها را خصوصی نگه داشته 🔒</div>'}
+        <div class="grow"><div class="row" style="justify-content:space-between"><b style="font-size:16px">${esc(p.name)}</b><a class="tiny" href="/d?u=${encodeURIComponent(p.id)}">🔗 پروفایل</a></div>${rows || '<div class="tiny">بقیهٔ جواب‌ها را خصوصی نگه داشته 🔒</div>'}
         ${days.length?`<div class="kv"><b>می‌تواند:</b> ${esc(days.join(" · "))}</div>`:""}</div></div>`;
     }).join("") + `<p class="tiny center">هر کس فقط چیزهایی را نشان می‌دهد که خودش خواسته.</p>`;
   }

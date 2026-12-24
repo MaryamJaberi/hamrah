@@ -7,7 +7,7 @@ Next.js 14 (App Router) + Supabase + Tailwind، راست‌به‌چپ و موب
 
 | بخش | مسیر |
 |---|---|
-| ورود با کد ایمیل یا پیامک (کاوه‌نگار برای ‎+98، Twilio برای بقیه) | `app/login`, `app/api/auth/otp/*` |
+| ورود با کد ایمیل یا پیامک (کاوه‌نگار برای ‎+98، Twilio برای بقیه)، رمز، یا گوگل (اگر در Supabase روشن باشد) | `app/login`, `app/api/auth/otp/*` |
 | آنبوردینگ ۳ مرحله‌ای، پروفایل، هدف‌ها | `app/onboarding`, `app/(app)/profile`, `app/(app)/goals` |
 | کشف با امتیاز تطابق، درخواست اتصال، جستجوی پیشرفته | `app/(app)/discover`, `app/(app)/search`, `lib/matching.ts` |
 | چت real-time | `app/(app)/chat` |
@@ -17,9 +17,9 @@ Next.js 14 (App Router) + Supabase + Tailwind، راست‌به‌چپ و موب
 | منتورشیپ: رایگان، Stripe (USD/EUR)، زرین‌پال (تومان) | `app/(app)/u/[id]`, `app/api/payments/*` |
 | اعلان Web Push و Push بومی (FCM HTTP v1) | `lib/push.ts`, `components/PushToggle.tsx` |
 | کنسول ادمین: داشبورد، KYC، گزارش‌ها، کاربران، پرداخت‌ها | `app/admin/*` |
-| خروجی داده و حذف حساب | `app/api/account` |
+| خروجی داده (فقط ردیف‌های خود عضو، از همهٔ جدول‌ها) و حذف حساب | `app/api/account` |
 | «بریم بیرون»: پروفایل گفت‌وگویی، برنامهٔ گروهی با لینک دعوت و رأی وقت/کار/جا، نقشهٔ رایگان OpenStreetMap، یخ‌شکن، دعوت باز به آدم‌های نزدیک، حریم خصوصی دوطرفه | `app/(app)/out/*`, `lib/outings.ts`, `lib/places.ts`, `supabase/migrations/010_outings.sql` |
-| «دورهمی»: دورهمی با یک لینک عمومی `/d/<کد>`، فرم بدون حساب، پیشنهاد منصفانهٔ شهر و روز و جا (Geoapify/OpenStreetMap)، وصل به «بریم بیرون» | `app/d/*`, `app/api/d/*`, `lib/dorehami/*`, `supabase/migrations/020…024` |
+| «دورهمی»: دورهمی با یک لینک عمومی `/d/<کد>`، فرم بدون حساب، پیشنهاد منصفانهٔ شهر و روز و جا (Geoapify/OpenStreetMap)، پروفایل ذخیره‌شده، تست‌های کوتاه خودشناسی، پیدا کردن هم‌مسیر، وصل به «بریم بیرون» | `app/d/*`, `app/api/d/*`, `lib/dorehami/*`, `supabase/migrations/020…025` |
 | اپ موبایل با Capacitor | `capacitor.config.ts` |
 | تست E2E با Playwright + CI | `e2e/`, `.github/workflows/ci.yml` |
 
@@ -31,7 +31,7 @@ cp .env.local.example .env.local   # مقادیر Supabase را پر کن
 ```
 
 **Supabase**
-1. یک پروژه بساز و همهٔ فایل‌های `supabase/migrations/` (الان `001…024`) را به ترتیب شماره در SQL Editor اجرا کن (یا `supabase db push`).
+1. یک پروژه بساز و همهٔ فایل‌های `supabase/migrations/` (الان `001…025`) را به ترتیب شماره در SQL Editor اجرا کن (یا `supabase db push`).
 2. Authentication → Email Templates → **Magic Link**: متن را طوری تغییر بده که کد ۶ رقمی را بفرستد:
    `کد ورود شما: {{ .Token }}` — و اگر لینک هم می‌خواهی:
    `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}`
@@ -67,6 +67,8 @@ npm run cap:android
 ```bash
 npm run e2e
 ```
+تست‌های SQL (`supabase/tests/*.sql`) را روی پایگاه‌دادهٔ **آزمایشی** اجرا کن: `psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/025_privacy_test.sql`. هر فایل در پایان همه‌چیز را برمی‌گرداند. فایل `020` به دو کاربر نمونهٔ `hamrah-dev` نیاز دارد.
+
 تست‌های عمومی (ورود، محافظت از API، دسترس‌پذیری) بدون بک‌اند اجرا می‌شوند.
 برای جریان‌های واردشده (آنبوردینگ، هدف، درخواست ← قبول ← چت real-time، منع ادمین) یک پروژهٔ Supabase مخصوص تست بساز و `E2E_TEST_SECRET` را تنظیم کن. **این متغیر را هرگز در production نگذار.**
 
@@ -79,6 +81,8 @@ npm run e2e
 - فایل‌های KYC در bucket خصوصی‌اند و ادمین فقط لینک امضاشدهٔ ۱۰ دقیقه‌ای می‌بیند.
 - webhookهای Stripe و Persona امضا را بررسی می‌کنند.
 - کد OTP هش‌شده ذخیره می‌شود، با محدودیت نرخ و ۵ تلاش.
+- پروفایل «دورهمی» فقط با حساب صاحبش یا کلید همان مرورگر عوض می‌شود. فهرست عمومی آدم‌ها وجود ندارد.
+- قواعد حریم خصوصی «دورهمی»: [`spec/12`](spec/12-DOREHAMI.fa.md)، «بریم بیرون»: [`spec/11`](spec/11-OUTINGS-SPEC.md).
 
 ## نسخهٔ بعد
 
@@ -95,6 +99,7 @@ npm run e2e
 | [`STATUS.md`](STATUS.md) | وضعیت امروز: چه کار می‌کند، چه نیمه‌کاره است، مرحله‌های M0…M6، لینک زنده |
 | [`GOALS.md`](GOALS.md) | هدف‌ها — تأییدشده (۴ دسامبر ۲۰۲۶) |
 | [`ROADMAP.md`](ROADMAP.md) | نقشهٔ راه: مایل‌استون‌ها و کارها با تخمین ساعت کار + لینک به برنامهٔ ساخت |
+| [`PARTNERS.md`](PARTNERS.md) | کارت همکاری: کار مریم و اینکه فعلاً همکار لازم هست یا نه |
 | [`docs/project-brief.fa.md`](docs/project-brief.fa.md) | هدف، تصمیم‌های قطعی، قدم بعدی و کارهای منتظر مریم |
 | [`docs/claude-code-prompt.md`](docs/claude-code-prompt.md) | پرامپت شروع برای Claude Code |
 | [`spec/README.md`](spec/README.md) | بستهٔ مشخصات محصول (00 تا 12، پرامپت‌ها، سؤال‌های باز) |

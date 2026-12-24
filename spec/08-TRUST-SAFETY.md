@@ -38,9 +38,9 @@ Report (harassment, spam, no_show, fake_profile, safety, other) · block (hides 
 - **Escalation:** if a report describes immediate danger, the UI tells the reporter to contact local emergency services (112 in NL/EU, 110/115 in Iran) — Hamrah cannot dispatch help.
 
 ## Privacy
-- Data minimisation: no photos (emoji avatars), city only, no birthdate except inside KYC.
+- Data minimisation: no photos (emoji avatars) and no birthdate except inside KYC. Focus profiles hold a city only. Outing profiles hold a birth year (for the 18+ rule and age range) and an area rounded to about 1 km; both are optional to show.
 - Phone numbers and emails are never shown to other users.
-- KYC documents: delete images 90 days after decision (cron), keep only status — implement in M5.
-- Export & delete: existing `/api/account` must include every new table (sessions participants, groups, trusted contacts, safety checks).
+- KYC documents: delete images 90 days after decision (cron), keep only status — implement in M5. **Not built yet:** until then images stay until the account is deleted.
+- Export & delete: `/api/account` lists every table that holds a member's rows and exports only their own. A migration that adds such a table must add it to that list, and to the delete step if the rows do not cascade.
 - GDPR: EU users get a privacy page (fa/en/nl), cookie/analytics consent (M6). Iranian SMS provider receives only the phone number and code.
-- Location: event `place` is free text visible only to approved members; never geolocate users.
+- Location: event `place` is free text visible only to approved members; the phone's location is read only when the person taps "use my location", and it is rounded before it is stored.

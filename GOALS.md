@@ -1,6 +1,6 @@
 # Goals — Hamrah / BodyDouble
 
-> **APPROVED by Maryam on 2026-12-04.** Roadmap: [ROADMAP.md](ROADMAP.md).
+> **APPROVED by Maryam on 2026-12-04.** Roadmap: [ROADMAP.md](ROADMAP.md). Reviewed 2026-12-24: goals and decisions unchanged, facts updated.
 
 ## Goal
 
@@ -16,7 +16,7 @@ The **Persian-speaking community in the Netherlands** first: e.g. a friend group
 - MO-2 (the parts that do not need M1 or M5) is done: post-outing / post-meetup feedback, reminders for Dorehami guests, recurring monthly plans, MapTiler tiles on every map — each with a passing test.
 - M1 is done per [spec/09-BUILD-PLAN.md](spec/09-BUILD-PLAN.md): every acceptance criterion of S1.x in [spec/07-USER-STORIES.md](spec/07-USER-STORIES.md) has a passing test.
 - The production deployment (https://index-alpha-one-81.vercel.app, Vercel project "index") serves the latest `main`, as recorded in [STATUS.md](STATUS.md).
-- Constraints respected: free map only (MapTiler free key for tiles, Geoapify free tier for place search; no paid Google Maps, so the `GOOGLE_PLACES_KEY` option is removed or clearly marked "do not set"); Dorehami stays a part of Hamrah, not a separate tool; Persian first, translation after; no money spent (free tiers only, domain purchase only if Maryam decides).
+- Constraints respected: free map only (MapTiler free key for tiles, Geoapify free tier for place search; no paid Google Maps, so the `GOOGLE_PLACES_KEY` option is marked "do not set" in `.env.local.example`); Dorehami stays a part of Hamrah, not a separate tool; Persian first, translation after; no money spent (free tiers only, domain purchase only if Maryam decides).
 
 ## Success criteria
 
@@ -32,12 +32,12 @@ The **Persian-speaking community in the Netherlands** first: e.g. a friend group
 
 1. **Order after M0:** MO-2 (Dorehami / outings ready for real friend groups) comes **first**, then M1 scheduling. MO-2 parts that depend on M1 (reminders through the sessions cron) or M5 (safety check-in) wait for those milestones.
 2. **First users:** the Persian-speaking community in the Netherlands. Persian-first (answers open question Q1 for launch: Netherlands first).
-3. **Live deployment confirmed:** the lead checked Vercel — production domain https://index-alpha-one-81.vercel.app (Vercel project "index") serves `main` at `84d8896`, deployed 2026-12-04.
-4. **Maps (Q18):** create a free MapTiler key (Maryam creates it and stores it as an environment variable on Vercel; Claude wires it into every map, including the Dorehami map). Geoapify stays for place search. The paid `GOOGLE_PLACES_KEY` option is removed or clearly flagged, per "no paid Google Maps".
+3. **Live deployment confirmed:** the lead checked Vercel — production domain https://index-alpha-one-81.vercel.app (Vercel project "index") served `main` on that day; the current state is in [STATUS.md](STATUS.md#live-link).
+4. **Maps (Q18):** create a free MapTiler key (Maryam creates it and stores it as an environment variable on Vercel; Claude wires it into every map, including the Dorehami map). Geoapify stays for place search. The paid `GOOGLE_PLACES_KEY` option is flagged "do not set" (done 2026-12-24), per "no paid Google Maps".
 
 ## Based on
 
-- [STATUS.md](STATUS.md) (code check on 2026-12-04)
+- [STATUS.md](STATUS.md) (checked 2026-12-24)
 - [docs/project-brief.fa.md](docs/project-brief.fa.md) — owner decisions (free map / Geoapify, Dorehami inside Hamrah, Persian first)
 - [spec/00-CONCEPT.fa.md](spec/00-CONCEPT.fa.md), [spec/01-PRODUCT-BRIEF.md](spec/01-PRODUCT-BRIEF.md) — success metrics (north star: completed sessions per week)
 - [spec/09-BUILD-PLAN.md](spec/09-BUILD-PLAN.md), [spec/07-USER-STORIES.md](spec/07-USER-STORIES.md)

@@ -4,7 +4,6 @@ Decisions the owner (Maryam) has not made yet. The agent must **not** decide the
 
 | # | Question | Default until decided | Affects |
 |---|---|---|---|
-| Q1 | Launch market first: Persian speakers in the Netherlands, in Iran, or both at once? | Both; fa default locale, EU hosting | M5, M6, marketing |
 | Q2 | Is "Hamrah Plus" subscription wanted? What would it include? | Not built | — |
 | Q3 | Max group size for focus rooms | 12 | M4 |
 | Q4 | Allow profile photos? (trust ↑, moderation & privacy cost ↑) | No, emoji avatars only | M3+ |
@@ -16,13 +15,15 @@ Decisions the owner (Maryam) has not made yet. The agent must **not** decide the
 | Q10 | Final brand: name "همراه / Hamrah" vs "BodyDouble"; relation to umbrella brand SoloNovate | "همراه" in app, "Hamrah" in Latin | all |
 | Q11 | Bottom nav in v2: replace "هدف‌ها" with "جمع" (proposed) | Replace in M4 | M4 |
 | Q12 | Interests list: keep v1's 16 or expand per market? | Keep, add "نوشتن" and "کار اداری" | M3 |
-
 | Q13 | Must "women only" require ID verification (KYC)? | No; revisit in M5 | MO, M5 |
 | Q14 | Time zone used in the plan-confirmed system message | Europe/Amsterdam | MO |
 | Q15 | AI (Claude) interview for the outing profile instead of fixed questions? Costs per use + API key | Fixed questions | MO-2 |
 | Q16 | Minimum age for outings | 18 (birth year ≤ 2008) | MO |
 | Q17 | Hobbies in an open invite: filter or soft preference? | Soft preference | MO |
-| Q18 | Map tiles at launch: OSM public tiles (policy limits), MapTiler free tier, or self-hosted? | OSM now; MapTiler key before public launch | MO, M6 |
+
+## Resolved 2026-12-04 (Maryam, see GOALS.md)
+- Q1: the Persian-speaking community in the Netherlands first. Iran is not the first market.
+- Q18: free MapTiler key for tiles (Maryam creates it), OpenStreetMap until then. No paid Google Maps.
 
 ## Resolved 2026-11-19
 - Google Maps is paid → module MO uses free OpenStreetMap (tiles, Overpass, Photon). Google/MapTiler keys are optional switches.

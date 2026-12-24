@@ -1,6 +1,6 @@
 # 11 — Outings «بریم بیرون» (module MO) — developer spec
 
-Source of truth for intent: `10-OUTINGS.fa.md`. This file is for developers and the coding agent. Status: **MO-1 built** on branch `mo-outings` (migration `010_outings.sql`, SQL tests, UI under `/out`).
+Source of truth for intent: `10-OUTINGS.fa.md`. This file is for developers and the coding agent. Status: **MO-1 built**, on `main` (migrations `010`–`012` and `022`, SQL tests, UI under `/out`).
 
 ## 1. Scope
 Two paths + one helper:
@@ -22,7 +22,9 @@ Plus a **conversational profile builder** (one question at a time, chat-like, sk
 - P9. Internal helpers `outing_score`, `outing_compatible`, `outing_fits_intent`, `outing_intent_candidates` are not executable by `authenticated` (they could be used as oracles). `outing_intent_candidates` is `service_role` only.
 - P10. Users cannot write plan/slot/place/vote/member rows directly; only via RPCs. Intents: owners may only update `status` (column grant).
 
-## 3. Data model (`010_outings.sql`)
+- P11. On a plan made from a Dorehami meetup, an answer appears next to a name only if its owner made it public. Private answers are counted without a name. Answers are tied to a member by account, never by display name (`app/(app)/out/p/[id]/page.tsx`).
+
+## 3. Data model (`010_outings.sql`; later: `011` fixes the score reasons, `012` closes helpers to `anon`, `022` adds area and free times per plan member)
 | Table | Purpose |
 |---|---|
 | `outing_profiles` | per-user outing profile: birth_year, gender, job, hobbies[], activities[], places_liked[], places_been[], languages[], budget, area_label/lat/lng, radius_km, free_slots[] (`day:part`), vis jsonb, pref jsonb `{age_min,age_max,women_only,avoid:{smoking,cannabis,alcohol}}`, builder_step (99 = done) |
@@ -79,7 +81,7 @@ RPCs (all `security definer`, `search_path=public`, revoked from public/anon): `
 - Note: OSM tile usage policy forbids heavy use; before public launch switch to MapTiler or a self-hosted tile server (Q18).
 
 ## 7. Files
-`supabase/migrations/010_outings.sql`, `supabase/tests/010_outings_test.sql`, `lib/outings.ts`, `lib/places.ts`, `lib/icebreakers.ts`, `components/{OutCard,AreaPicker,LeafletMap}.tsx`, `app/(app)/out/**`, `app/api/out/{places,notify}/route.ts`, `e2e/outings.spec.ts`, `middleware.ts` (invite return cookie), `components/Nav.tsx` (tab «بیرون»). Dependency added: `leaflet` (+ `@types/leaflet`).
+`supabase/migrations/{010,011,012,022}_*.sql`, `supabase/tests/010_outings_test.sql`, `lib/outings.ts`, `lib/places.ts`, `lib/icebreakers.ts`, `components/{OutCard,AreaPicker,LeafletMap}.tsx`, `app/(app)/out/**`, `app/api/out/{places,notify,member-prefs}/route.ts`, `e2e/outings.spec.ts`, `middleware.ts` (invite return cookie), `components/Nav.tsx` (tab «بیرون»). Dependency added: `leaflet` (+ `@types/leaflet`).
 
 ## 8. Next (MO-2)
 Reminders (needs M1 cron), post-outing feedback → auto-fill `places_liked`, safety check-in (needs M5), recurring monthly plans, AI interview builder (Q15), i18n of the module (M5), admin view of reported plans.

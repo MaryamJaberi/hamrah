@@ -28,7 +28,7 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
     const [{ data: memRows }, { data: profRows }, { data: dhPrefsRows }, { data: linkedMeetup }] = await Promise.all([
       db.from('outing_plan_members').select('*').eq('plan_id', params.id).in('user_id', joinedIds),
       db.from('outing_profiles').select('user_id,area_label,area_lat,area_lng,free_slots,activities').in('user_id', joinedIds),
-      db.from('dh_member_prefs').select('user_id,data').in('user_id', joinedIds),
+      db.from('dh_member_prefs').select('user_id,data,public_fields').in('user_id', joinedIds),
       db.from('dh_meetups').select('id,code,final').eq('plan_id', params.id).maybeSingle(),
     ]);
 
@@ -40,7 +40,7 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
     if (linkedMeetup?.id) {
       const { data: rRows } = await db
         .from('dh_responses')
-        .select('id,user_id,name,data')
+        .select('id,user_id,name,data,public_fields')
         .eq('meetup_id', linkedMeetup.id);
       dhRespRows = rRows ?? [];
     }
@@ -65,13 +65,12 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
 
     const memById = new Map((memRows ?? []).map((r: any) => [r.user_id, r]));
     const profById = new Map((profRows ?? []).map((r: any) => [r.user_id, r]));
-    const dhPrefById = new Map((dhPrefsRows ?? []).map((r: any) => [r.user_id, r.data ?? {}]));
+    // Answers are tied to a member by account only. Two people can share a display name.
+    const dhPrefById = new Map((dhPrefsRows ?? []).map((r: any) => [r.user_id, r]));
     const dhRespByUserId = new Map<string, any>();
-    const dhRespByName = new Map<string, any>();
-    for (const r of dhRespRows) {
-      if (r.user_id) dhRespByUserId.set(r.user_id, r.data ?? {});
-      if (r.name) dhRespByName.set(String(r.name).trim().toLowerCase(), r.data ?? {});
-    }
+    for (const r of dhRespRows) if (r.user_id) dhRespByUserId.set(r.user_id, r);
+    // A name goes next to an answer only if its owner switched that answer to public.
+    const isPublic = (row: any, field: string) => Array.isArray(row?.public_fields) && row.public_fields.includes(field);
 
     const extractDhInfo = (d: any) => {
       if (!d || typeof d !== 'object') {
@@ -100,8 +99,10 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       if (m.name) countedNames.add(String(m.name).trim().toLowerCase());
       const mr: any = memById.get(m.id);
       const pr: any = profById.get(m.id);
-      const dr = extractDhInfo(dhRespByUserId.get(m.id) ?? (m.name ? dhRespByName.get(String(m.name).trim().toLowerCase()) : null));
-      const dp = extractDhInfo(dhPrefById.get(m.id));
+      const respRow = dhRespByUserId.get(m.id);
+      const prefRow = dhPrefById.get(m.id);
+      const dr = extractDhInfo(respRow?.data);
+      const dp = extractDhInfo(prefRow?.data);
 
       const lat = mr?.area_lat ?? dr.lat ?? dp.lat ?? pr?.area_lat ?? null;
       const lng = mr?.area_lng ?? dr.lng ?? dp.lng ?? pr?.area_lng ?? null;
@@ -111,6 +112,11 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
         dr.slots.length ? dr.slots :
         dp.slots.length ? dp.slots :
         (pr?.free_slots ?? []);
+      const nameSlots =
+        mr?.free_slots?.length ? true :
+        dr.slots.length ? isPublic(respRow, 'free_windows') :
+        dp.slots.length ? isPublic(prefRow, 'free_windows') :
+        true;
       const acts: string[] =
         mr?.activities?.length ? mr.activities :
         dr.acts.length ? dr.acts :
@@ -128,7 +134,7 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       for (const s of slots) {
         const cur = slotCounts.get(s) ?? { count: 0, names: [] };
         cur.count++;
-        cur.names.push(m.name);
+        if (nameSlots) cur.names.push(m.name);
         slotCounts.set(s, cur);
       }
       m.has_prefs = Boolean(areaLabel || lat != null || slots.length > 0 || acts.length > 0);
@@ -145,7 +151,9 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       countedNames.add(cleanName.toLowerCase());
 
       const dr = extractDhInfo(r.data);
-      dhGuests.push({ id: `dh-${r.id}`, name: cleanName, hobbies: dr.hobbies, area_label: dr.label });
+      // the card shows only public answers; private ones still count below, without a name
+      const shown = extractDhInfo(Object.fromEntries(Object.entries(r.data ?? {}).filter(([k]) => isPublic(r, k))));
+      dhGuests.push({ id: `dh-${r.id}`, name: cleanName, hobbies: shown.hobbies, area_label: shown.label });
       if (dr.lat != null && dr.lng != null) {
         sumLat += dr.lat;
         sumLng += dr.lng;
@@ -157,7 +165,7 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
       for (const s of dr.slots) {
         const cur = slotCounts.get(s) ?? { count: 0, names: [] };
         cur.count++;
-        cur.names.push(cleanName);
+        if (isPublic(r, 'free_windows')) cur.names.push(cleanName);
         slotCounts.set(s, cur);
       }
     }
@@ -179,9 +187,8 @@ export default async function PlanPage({ params }: { params: { id: string } }) {
 
     const myMem: any = memById.get(user!.id);
     const myProf: any = profById.get(user!.id);
-    const myMeCard = joinedMembers.find((m) => m.id === user!.id);
-    const myDr = extractDhInfo(dhRespByUserId.get(user!.id) ?? (myMeCard?.name ? dhRespByName.get(String(myMeCard.name).trim().toLowerCase()) : null));
-    const myDp = extractDhInfo(dhPrefById.get(user!.id));
+    const myDr = extractDhInfo(dhRespByUserId.get(user!.id)?.data);
+    const myDp = extractDhInfo(dhPrefById.get(user!.id)?.data);
     const eventLocLabel = (linkedMeetup?.final as any)?.location?.city_label || plan.area_label || '';
 
     const mySlots: string[] =

@@ -1,141 +1,81 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/api-auth';
 import { admin } from '@/lib/supabase/admin';
+import { CHALLENGES, MAX_CHALLENGES, directoryId } from '@/lib/dorehami/directory';
 
-const ALLOWED_CHALLENGES = new Set([
-  'weight_journey',
-  'adhd',
-  'social_anxiety',
-  'new_in_town',
-  'hard_season',
-  'habit_reset',
-  'low_energy',
-]);
+const PSYCH_KEYS = ['social_energy', 'friendship_style', 'focus_rhythm', 'social_lang'];
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const record = (v: unknown): Record<string, any> => (v && typeof v === 'object' ? (v as Record<string, any>) : {});
 
 /**
  * POST /api/d/mutual-match
- * Double-blind privacy-preserving matching:
- * Only reveals challenges that BOTH the caller AND the other person selected.
- * Never leaks any non-overlapping private challenge, email, or private contact.
+ * Works only for signed-in members, and only from the profile they saved: nothing in the request body is
+ * trusted. Two members see each other's name when both saved the same private option (or have at least two
+ * matching quiz results). An option only one of them chose is never returned.
  */
-export async function POST(req: Request) {
+export async function POST() {
+  const { user, error } = await requireUser();
+  if (error) return error;
   try {
-    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-    if (!sbUrl || sbUrl.includes('example.supabase.co')) {
-      return NextResponse.json({ matches: [] });
-    }
-
-    const body = await req.json().catch(() => ({}));
-    const myName = String(body.name ?? '').trim().toLowerCase();
-    const myChallenges: string[] = Array.isArray(body.challenges)
-      ? Array.from(new Set(body.challenges.filter((c: unknown) => typeof c === 'string' && ALLOWED_CHALLENGES.has(c))))
-      : [];
-    const myCities = new Set<string>(
-      Array.isArray(body.cities) ? body.cities.filter((c: unknown) => typeof c === 'string') : []
-    );
-    const myHobbies = new Set<string>(
-      Array.isArray(body.hobbies) ? body.hobbies.filter((h: unknown) => typeof h === 'string') : []
-    );
-    const mySmoke = typeof body.smoke === 'string' ? body.smoke : '';
-    const myAlcohol = typeof body.alcohol === 'string' ? body.alcohol : '';
-    const myPsych = (body.psych && typeof body.psych === 'object' ? body.psych : {}) as Record<string, string>;
-
-    const hasMyPsych = Object.keys(myPsych).length > 0;
-    if (!myChallenges.length && !hasMyPsych) {
-      return NextResponse.json({ matches: [] });
-    }
-
-    const myChallengeSet = new Set(myChallenges);
     const db = admin();
-    const { data: rows, error } = await db
+    const dirId = await directoryId(db);
+    if (!dirId) return NextResponse.json({ matches: [] });
+    const { data: mine } = await db
       .from('dh_responses')
-      .select('name, data, updated_at')
-      .order('updated_at', { ascending: false })
-      .limit(250);
+      .select('data')
+      .eq('meetup_id', dirId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    const my = record(mine?.data);
+    const myChallenges = Array.from(new Set(strings(my.private_challenges).filter((c) => CHALLENGES.has(c))));
+    const myPsych = record(my.psych);
+    if (myChallenges.length > MAX_CHALLENGES) return NextResponse.json({ error: 'too_many_options' }, { status: 400 });
+    if (!myChallenges.length && !Object.keys(myPsych).length) return NextResponse.json({ matches: [] });
 
-    if (error) throw error;
+    const [{ data: rows, error: rowsErr }, { data: blocks, error: blocksErr }] = await Promise.all([
+      db
+        .from('dh_responses')
+        .select('name,data,public_fields,user_id,profiles!inner(is_banned)')
+        .eq('meetup_id', dirId)
+        .neq('user_id', user.id)
+        .eq('profiles.is_banned', false)
+        .order('updated_at', { ascending: false })
+        .limit(500),
+      db.from('blocks').select('user_id,blocked_id').or(`user_id.eq.${user.id},blocked_id.eq.${user.id}`),
+    ]);
+    if (rowsErr || blocksErr) throw rowsErr ?? blocksErr;
+    const blocked = new Set((blocks ?? []).flatMap((b) => [b.user_id, b.blocked_id]));
 
-    // Deduplicate by lowercase name (latest response wins, merging private_challenges)
-    const byPerson = new Map<string, { name: string; data: Record<string, any> }>();
-    for (const r of rows ?? []) {
-      const cleanName = String(r.name ?? '').trim();
-      if (!cleanName || /^تست\b|مهمان/i.test(cleanName)) continue;
-      const key = cleanName.toLowerCase();
-      if (myName && key === myName) continue;
-      const d = (r.data && typeof r.data === 'object' ? r.data : {}) as Record<string, any>;
-      if (!byPerson.has(key)) {
-        byPerson.set(key, { name: cleanName, data: { ...d } });
-      } else {
-        const prev = byPerson.get(key)!;
-        prev.data = { ...d, ...prev.data };
-      }
-    }
+    const cities = (d: Record<string, any>) => [...strings(d.can_cities), ...(d.origin?.key ? [String(d.origin.key)] : [])];
+    const myCities = new Set(cities(my));
+    const myHobbies = new Set([...strings(my.hobbies), ...strings(my.activities)]);
 
-    const matches: Array<{
-      name: string;
-      shared_challenges: string[];
-      shared_cities: string[];
-      shared_hobbies: string[];
-      psych_fit: boolean;
-      score: number;
-    }> = [];
+    const matches = (rows ?? []).flatMap((r) => {
+      if (blocked.has(r.user_id)) return [];
+      const d = record(r.data);
+      const shared_challenges = strings(d.private_challenges).filter((c) => myChallenges.includes(c));
+      const theirPsych = record(d.psych);
+      const overlap = PSYCH_KEYS.filter((k) => myPsych[k] && myPsych[k] === theirPsych[k]).length;
+      if (!shared_challenges.length && overlap < 2) return [];
 
-    for (const person of byPerson.values()) {
-      const d = person.data;
-      const theirChallenges: string[] = Array.isArray(d.private_challenges)
-        ? d.private_challenges.filter((c: unknown) => typeof c === 'string' && ALLOWED_CHALLENGES.has(c))
-        : [];
+      // hard clashes on smoke and alcohol
+      if ((my.smoke === 'bothers' && d.smoke === 'smoke') || (d.smoke === 'bothers' && my.smoke === 'smoke')) return [];
+      if ((my.alcohol === 'none_place' && d.alcohol === 'drink') || (d.alcohol === 'none_place' && my.alcohol === 'drink')) return [];
 
-      // Double-blind intersection: ONLY challenges both selected
-      const shared_challenges = theirChallenges.filter((c) => myChallengeSet.has(c));
-
-      // Hidden psych compatibility (zero disclosure: never return their psych keys!)
-      const theirPsych = (d.psych && typeof d.psych === 'object' ? d.psych : {}) as Record<string, string>;
-      let psychOverlap = 0;
-      for (const pk of ['social_energy', 'friendship_style', 'focus_rhythm', 'social_lang']) {
-        if (myPsych[pk] && theirPsych[pk] && myPsych[pk] === theirPsych[pk]) {
-          psychOverlap++;
-        }
-      }
-
-      // Require either a shared private challenge OR strong psych fit (>= 2 matching hidden dimensions)
-      if (!shared_challenges.length && psychOverlap < 2) continue;
-
-      // Boundary compatibility check (avoid hard smoke/alcohol clashes)
-      if (mySmoke === 'bothers' && d.smoke === 'smoke') continue;
-      if (d.smoke === 'bothers' && mySmoke === 'smoke') continue;
-      if (myAlcohol === 'none_place' && d.alcohol === 'drink') continue;
-      if (d.alcohol === 'none_place' && myAlcohol === 'drink') continue;
-
-      const theirCities = new Set<string>([
-        ...(Array.isArray(d.can_cities) ? d.can_cities : []),
-        ...(d.origin?.key ? [d.origin.key] : []),
-      ]);
-      const shared_cities = Array.from(theirCities).filter((c) => myCities.has(c));
-
-      const theirHobbies: string[] = [
-        ...(Array.isArray(d.hobbies) ? d.hobbies : []),
-        ...(Array.isArray(d.activities) ? d.activities : []),
-      ];
-      const shared_hobbies = Array.from(new Set(theirHobbies.filter((h) => myHobbies.has(h))));
-
-      const score =
-        shared_challenges.length * 40 +
-        psychOverlap * 18 +
-        shared_cities.length * 25 +
-        shared_hobbies.length * 10;
-      matches.push({
-        name: person.name,
-        shared_challenges,
-        shared_cities,
-        shared_hobbies,
-        psych_fit: psychOverlap >= 2,
-        score,
-      });
-    }
-
+      // cities and hobbies are shown only if their owner made them public
+      const pub = new Set(strings(r.public_fields));
+      const seen: Record<string, any> = Object.fromEntries(Object.entries(d).filter(([k]) => pub.has(k)));
+      const shared_cities = Array.from(new Set(cities(seen).filter((c) => myCities.has(c))));
+      const shared_hobbies = Array.from(
+        new Set([...strings(seen.hobbies), ...strings(seen.activities)].filter((h) => myHobbies.has(h))),
+      );
+      const score = shared_challenges.length * 40 + overlap * 18 + shared_cities.length * 25 + shared_hobbies.length * 10;
+      return [{ score, match: { name: r.name, shared_challenges, shared_cities, shared_hobbies, psych_fit: overlap >= 2 } }];
+    });
     matches.sort((a, b) => b.score - a.score);
-    return NextResponse.json({ matches: matches.slice(0, 10) });
-  } catch (err: any) {
+    return NextResponse.json({ matches: matches.slice(0, 10).map((m) => m.match) });
+  } catch (err) {
     console.error('Error in /api/d/mutual-match:', err);
     return NextResponse.json({ error: 'match_failed' }, { status: 500 });
   }

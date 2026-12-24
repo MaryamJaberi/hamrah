@@ -30,7 +30,7 @@ gantt
     Build Dorehami «دورهمی» group-meetup link (28h) :done, hamrahDONE2, 24, 52
     section M0 M0 Baseline confirmed
     Friendly onboarding error and two-way block fix… (4h) :done, hamrahM01, 52, 56
-    Set up the test Supabase project and approve th… (2h) :crit, hamrahM02, 56, 58
+    Connect the test Supabase project to CI (2h) :crit, hamrahM02, 56, 58
     Add a one-command runner for `supabase/tests/*.… (4h) :hamrahM03, 58, 62
     Run the logged-in E2E suite against the test pr… (8h) :hamrahM04, 62, 70
     section MO2 MO-2 Dorehami & outings ready for r…
@@ -53,23 +53,25 @@ gantt
 ### Done so far
 
 - Core v1 on `main`: OTP login, onboarding, discover/matching, chat, focus room, reviews, KYC, mentorship payments, push, admin (migrations 001–003)
-- Outings MO-1 built (migrations 010–012, SQL + E2E tests)
-- Dorehami group-meetup link built (migrations 020–024, SQL + E2E tests)
-- Production live on Vercel: https://index-alpha-one-81.vercel.app (project "index") serving `main` 84d8896
+- Outings MO-1 built (migrations 010–012 and 022, SQL + E2E tests)
+- Dorehami group-meetup link built (migrations 020–021 and 023–025, SQL + E2E tests)
+- Production live on Vercel: https://index-alpha-one-81.vercel.app (project "index"); every merge to `main` is deployed automatically
 - Goals approved; M0 AC4/AC5 (friendly onboarding error, two-way block fix) done
+- Documents reviewed and privacy and access rules tightened, with tests (2026-12-24)
 
 ### Next (unblocked)
 
-- `M0.2` [Set up the test Supabase project and approve the PR #11 test-database migration](https://github.com/MaryamJaberi/hamrah/issues/34) — 2 h, maryam
+- `M0.2` [Connect the test Supabase project to CI](https://github.com/MaryamJaberi/hamrah/issues/34) — 2 h, maryam
 - `M0.3` [Add a one-command runner for `supabase/tests/*.sql`](https://github.com/MaryamJaberi/hamrah/issues/35) — 4 h, claude
 - `MO2.1` [Create a free MapTiler key and store it as an env var on Vercel](https://github.com/MaryamJaberi/hamrah/issues/37) — 1 h, maryam
 
 ### Blockers / waiting on Maryam
 
-- Maryam: test Supabase project + approval of the PR #11 test-database migration (M0.2)
+- Maryam: approve running migrations 022 and 025 on the production database
+- Maryam: put the keys of the existing test project `hamrah-e2e` in GitHub Secrets (M0.2)
 - Maryam: create the free MapTiler key and set it on Vercel (MO2.1)
 - Maryam: decision on buying the domain hamrahapp.com (optional)
-- `M0.2` [Set up the test Supabase project and approve the PR #11 test-database migration](https://github.com/MaryamJaberi/hamrah/issues/34)
+- `M0.2` [Connect the test Supabase project to CI](https://github.com/MaryamJaberi/hamrah/issues/34)
 - `MO2.1` [Create a free MapTiler key and store it as an env var on Vercel](https://github.com/MaryamJaberi/hamrah/issues/37)
 - `MO2.8` [Run the first real Dorehami with a Persian-speaking friend group in the Netherlands](https://github.com/MaryamJaberi/hamrah/issues/44)
 - `M1.5` [Review M1 demo and merge](https://github.com/MaryamJaberi/hamrah/issues/49)
@@ -90,9 +92,9 @@ _`typecheck`, `build`, public E2E, logged-in `e2e/app.spec.ts` and `supabase/tes
 | Task | Effort | Size | Owner | Depends on | State |
 |---|---:|:-:|:-:|---|:-:|
 | `M0.1` [Friendly onboarding error and two-way block fix (G15)](https://github.com/MaryamJaberi/hamrah/issues/33) | 4 h | S | claude | — | ✅ |
-| `M0.2` [Set up the test Supabase project and approve the PR #11 test-database migration](https://github.com/MaryamJaberi/hamrah/issues/34) | 2 h | S | maryam | — | ⬜ |
+| `M0.2` [Connect the test Supabase project to CI](https://github.com/MaryamJaberi/hamrah/issues/34) | 2 h | S | maryam | — | ⬜ |
 | `M0.3` [Add a one-command runner for `supabase/tests/*.sql`](https://github.com/MaryamJaberi/hamrah/issues/35) | 4 h | S | claude | — | ⬜ |
-| `M0.4` [Run the logged-in E2E suite against the test project and add `npm run build` to CI](https://github.com/MaryamJaberi/hamrah/issues/36) | 8 h | M | claude | [hamrah#34](https://github.com/MaryamJaberi/hamrah/issues/34), [hamrah#35](https://github.com/MaryamJaberi/hamrah/issues/35) | ⬜ |
+| `M0.4` [Run the logged-in E2E suite against the test project and add the SQL tests to CI](https://github.com/MaryamJaberi/hamrah/issues/36) | 8 h | M | claude | [hamrah#34](https://github.com/MaryamJaberi/hamrah/issues/34), [hamrah#35](https://github.com/MaryamJaberi/hamrah/issues/35) | ⬜ |
 
 ### MO2 — MO-2 Dorehami & outings ready for real friend groups
 
@@ -121,7 +123,3 @@ _A companion pair can propose, accept and keep recurring sessions with reminders
 | `M1.4` [Session reminders cron and `.ics` export](https://github.com/MaryamJaberi/hamrah/issues/48) | 10 h | M | claude | [hamrah#47](https://github.com/MaryamJaberi/hamrah/issues/47), [hamrah#41](https://github.com/MaryamJaberi/hamrah/issues/41) | ⬜ |
 | `M1.5` [Review M1 demo and merge](https://github.com/MaryamJaberi/hamrah/issues/49) | 2 h | S | maryam | [hamrah#48](https://github.com/MaryamJaberi/hamrah/issues/48) | ⬜ |
 
-
----
-
-Earlier build plan (feature specs): [spec/09-BUILD-PLAN.md](spec/09-BUILD-PLAN.md)
