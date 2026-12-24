@@ -115,6 +115,7 @@ function dist(a: number, b: number, c: number, d: number) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+// Paid API. Owner decision: no paid Google Maps, so do not set GOOGLE_PLACES_KEY. Without the key this is never called.
 async function googlePlaces(lat: number, lng: number, activity: string, radiusKm: number): Promise<Place[]> {
   const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'POST',

@@ -2507,7 +2507,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     await loadHomeData();
     let D = {}, PUB = new Set(["about","hobbies","activities","langs","question","origin","modes","avail"]), NAME = "";
     if (edit){
-      try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set(mine.public_fields||[]); NAME = mine.name; } } catch(e){}
+      try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set((mine.public_fields||[]).filter(k => k !== "night_alone").map(groupOf)); NAME = mine.name; } } catch(e){}
     }
     // Remembered answers: a member's saved answers (server) or, for guests, this browser's last answers.
     // With them the form opens in quick mode: name → days → review; every section stays one tap away.
@@ -2839,11 +2839,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           <h3>🔒 خصوصی (فقط بی‌نام در حساب‌ها)</h3>${priv.join("") || '<p class="tiny">هیچ چیز</p>'}
           <p class="tiny" style="margin-top:10px">برای عوض کردن هر بخش، دکمه‌اش را بالا بزن. بعداً هم می‌توانی فرمت را ویرایش یا پاک کنی.${USER?" این جواب‌ها برای دورهمی بعدی‌ات هم یادم می‌ماند (به‌جز روزها).":""}</p>`; }},
     ];
-    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until","night_alone"], activities:["activities","budget"],
+    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until"], activities:["activities","budget"],
       diet:["diet","allergy","dislikes"], life:["alcohol","smoke","weed"], more:["langs","bring","photo","quiet","access"],
       age:["age"], job:["job"], contact:["contact"]};
     function groupOf(k){ for (const [g,ks] of Object.entries(GROUPS)) if (ks.includes(k)) return g; return k; }
-    if (!edit && seed && seed.pub) PUB = new Set(seed.pub.map(groupOf));   // saved field list → toggle groups
+    if (!edit && seed && seed.pub) PUB = new Set(seed.pub.filter(k => k !== "night_alone").map(groupOf));   // saved field list → toggle groups
     const idx = k => steps.findIndex(x => x.k === k);
     // quick mode path: hi → avail → review
     const nextIdx = (cur) => quick ? (steps[cur].k === "hi" ? idx("avail") : steps[cur].k === "avail" ? idx("review") : cur + 1) : cur + 1;
