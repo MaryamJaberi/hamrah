@@ -75,11 +75,7 @@ MO-1 is on main. Never change a merged migration; add the next free number inste
 ```
 
 ## P2-DH — «دورهمی» (built, on `main`)
-Migrations 020, 021, 023 and 024 are on the production database. Only with Maryam's yes:
-```
-Read spec/AGENTS.md and spec/12-DOREHAMI.fa.md. Apply supabase/migrations/022_smart_plan_suggestions.sql and then
-025_privacy_and_access_hardening.sql to the PRODUCTION Supabase project. Run supabase/tests/*.sql against hamrah-dev only, and npx playwright test e2e/dorehami.spec.ts against npm start. Tell me the results. Change nothing else.
-```
+Migrations 020 to 025 are on the production database (checked 2026-12-25). Nothing is left to run here.
 
 ## P3 — Independent review (new conversation, after each milestone)
 ```
