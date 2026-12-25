@@ -67,7 +67,6 @@ gantt
 
 ### Blockers / waiting on Maryam
 
-- Maryam: approve running migrations 022 and 025 on the production database
 - Maryam: put the keys of the existing test project `hamrah-e2e` in GitHub Secrets (M0.2)
 - Maryam: create the free MapTiler key and set it on Vercel (MO2.1)
 - Maryam: decision on buying the domain hamrahapp.com (optional)

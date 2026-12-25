@@ -50,11 +50,12 @@ Evidence = files in the repository. See the line above for what was actually run
 - **Outings MO-2**: reminders (needs M1), post-outing safety check-in (needs M5), feedback, monthly recurring plans, AI profile builder (open question Q15). Screens exist in `design/2026-11-screens` (`OutReminder`, `OutFeedback`, `OutRecurring`).
 - **Dorehami follow-ups** (from spec/12): reminders for guests, rewriting `lib/dorehami/engine.ts` (plain JS, `@ts-nocheck`) as React components, real travel times (9292/NS).
 - **Still missing from the product** (moved here from the README's former «هنوز ساخته نشده» list): scheduled sessions + reminders (sessions only start "now"); events, groups and community; refunds and mentor payouts (Stripe Connect); global rate limiting and monitoring (Sentry/PostHog).
-- **Waiting on Maryam** (from docs/project-brief.fa.md): approval to run migrations `022` and `025` on the production database (see below); keys of the `hamrah-e2e` test project in GitHub Secrets; the free MapTiler key; decision on buying the domain `hamrahapp.com`.
+- **Waiting on Maryam** (from docs/project-brief.fa.md): keys of the `hamrah-e2e` test project in GitHub Secrets; the free MapTiler key; decision on buying the domain `hamrahapp.com`.
 
 ## Known Bugs / Security Notes
 
-- **Production database is behind the repository** (read-only check of the schema, 2026-12-24): `022_smart_plan_suggestions.sql` is not applied, so members' area and free times on an outing plan are only partly saved; `025_privacy_and_access_hardening.sql` is new. The app works without both, but the rules in `025` start only after it is run.
+- **Production database matches the repository** for `022` and `025`: both were run on 2026-12-24/25 and checked on 2026-12-25 (function text and access rules only; no records were read).
+- **Vercel links:** since 2026-12-25 only the production address is public. Preview and older deployment links ask for a Vercel sign-in (Deployment Protection). Keep it on.
 - Images of identity documents are not deleted automatically yet. The 90-day rule in [spec/08](spec/08-TRUST-SAFETY.md) is planned for M5.
 - There is no privacy page yet (planned for M6). The rules shown inside the app are described in [spec/12](spec/12-DOREHAMI.fa.md) and [spec/11](spec/11-OUTINGS-SPEC.md).
 - In Dorehami, "nearby" visibility and "women only" are labels, not locks: anyone with the link can open the meetup. In very small groups, nameless answers may be guessable.
@@ -88,4 +89,4 @@ Evidence = files in the repository. See the line above for what was actually run
 ## Live Link
 
 - Hosting: Vercel (per [docs/project-brief.fa.md](docs/project-brief.fa.md)). Chosen domain `hamrahapp.com` is not bought yet.
-- Production: https://index-alpha-one-81.vercel.app (Vercel project "index"). Every merge to `main` is deployed automatically. Checked in Vercel on 2026-12-24: it serves `c00f06c`, deployed 2026-12-09.
+- Production: https://index-alpha-one-81.vercel.app (Vercel project "index"). Every merge to `main` is deployed automatically. Checked in Vercel on 2026-12-25: it serves `3ee5497`, deployed 2026-12-24.
