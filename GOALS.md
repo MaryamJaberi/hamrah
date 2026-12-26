@@ -34,6 +34,7 @@ The **Persian-speaking community in the Netherlands** first: e.g. a friend group
 2. **First users:** the Persian-speaking community in the Netherlands. Persian-first (answers open question Q1 for launch: Netherlands first).
 3. **Live deployment confirmed:** the lead checked Vercel — production domain https://index-alpha-one-81.vercel.app (Vercel project "index") served `main` on that day; the current state is in [STATUS.md](STATUS.md#live-link).
 4. **Maps (Q18):** create a free MapTiler key (Maryam creates it and stores it as an environment variable on Vercel; Claude wires it into every map, including the Dorehami map). Geoapify stays for place search. The paid `GOOGLE_PLACES_KEY` option is flagged "do not set" (done 2026-12-24), per "no paid Google Maps".
+5. **Real meetups before more features (proposed 2026-12-26; in force once Maryam merges this change).** Three small real meetups in Rotterdam run until 2027-02-14, before the feedback and reminder features of MO-2 and without waiting for M0. This changes decision 1 only for that period. A Telegram bot is considered only if at least 2 of the 3 meetups have 4 or more people present and at least 3 people come twice. These thresholds are estimates. Current tasks and owners: [docs/work-board.fa.md](docs/work-board.fa.md).
 
 ## Based on
 
