@@ -4,7 +4,17 @@ Open the `hamrah` folder in Antigravity (the `spec/` folder must be inside it). 
 
 ---
 
-## NOW — the order to paste things
+## NOW — current task: A1 (2026-12-26)
+Open tasks, owners and acceptance criteria: [docs/work-board.fa.md](../docs/work-board.fa.md). Paste this into Antigravity:
+```
+git checkout main && git pull. Read AGENTS.md, docs/work-board.fa.md, spec/AGENTS.md and spec/12-DOREHAMI.fa.md.
+Do task A1 from docs/work-board.fa.md, on branch feature/dorehami-short-form. Do only A1.
+First show me a short plan in Persian: the files you will change, the tests you will write, and your questions about the privacy text. Wait for my OK.
+Then implement every acceptance criterion of A1, run npm run typecheck, npm run build and the public E2E tests, and update the A1 row in the work board.
+Open a pull request to main with a Persian description. Do not merge it and do not run anything on the production database.
+```
+
+## AFTER 2027-02-14 — the earlier order
 Order decided on 2026-12-04: confirm M0, then MO-2, then M1 ([ROADMAP.md](../ROADMAP.md)). Already done by Claude: production database + Vercel production settings, 8 test bots on `hamrah-dev`,
 `npm run bots` (40 API checks) and `e2e/bots.spec.ts` (every page as a bot, mobile + desktop), designs for every screen not yet built:
 https://claude.ai/artifact/BySbBKsKtPxbcyF3czEths
