@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   description: 'توضیح روشن و صادقانه دربارهٔ داده‌هایی که در همراه و دورهمی گرفته می‌شود، سرویس‌های درگیر، نحوهٔ نگهداری و حقوق شما تحت GDPR.',
 };
 
+// Public contact address for privacy requests.
+const CONTACT_EMAIL = 'm.jaberi1212@gmail.com';
+
 export default function PrivacyPage() {
   return (
     <main dir="rtl" lang="fa" className="max-w-xl mx-auto px-4 py-8 pb-16 text-ink leading-relaxed">
@@ -30,12 +33,12 @@ export default function PrivacyPage() {
         <section aria-labelledby="p-controller" className="space-y-2">
           <h2 id="p-controller" className="text-lg font-bold text-ink">۱. چه کسی مسئول است و راه تماس چیست؟</h2>
           <p className="text-sm text-ink/90">
-            مسئول پردازش داده‌ها (Verwerkingsverantwoordelijke): <b>مریم جابری</b> (پروژهٔ غیرتجاری «همراه / دورهمی»، هلند).
+            مسئول پردازش داده‌ها (Verwerkingsverantwoordelijke): <b>SoloNovate، مریم جابری</b> (هلند).
           </p>
           <p className="text-sm text-ink/90">
             برای هر پرسش، درخواست مشاهدهٔ داده‌ها، اصلاح یا پاک‌کردن آن‌ها به این نشانی ایمیل بزن:{' '}
-            <a href="mailto:m.jaberi1212@gmail.com" dir="ltr" className="text-indigo-950 font-bold underline">
-              m.jaberi1212@gmail.com
+            <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className="text-indigo-950 font-bold underline">
+              {CONTACT_EMAIL}
             </a>
           </p>
         </section>
@@ -141,8 +144,8 @@ export default function PrivacyPage() {
           <h2 id="p-rights" className="text-lg font-bold text-ink">۷. حقوق تو و راه شکایت</h2>
           <p className="text-sm text-ink/90">
             تحت قانون حفاظت از داده‌های اروپا (GDPR / AVG) هر زمان حق داری داده‌هایت را ببینی یا خروجی بگیری (برای اعضا از مسیر <code>/api/account</code>)، آن‌ها را اصلاح یا پاک کنی، یا رضایتت را پس بگیری. کافی است از دکمه‌های ویرایش/پاک‌کردن در خود برنامه استفاده کنی یا به{' '}
-            <a href="mailto:m.jaberi1212@gmail.com" dir="ltr" className="text-indigo-950 font-bold underline">
-              m.jaberi1212@gmail.com
+            <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className="text-indigo-950 font-bold underline">
+              {CONTACT_EMAIL}
             </a>{' '}
             ایمیل بزنی تا حداکثر ظرف یک ماه رسیدگی شود.
           </p>
