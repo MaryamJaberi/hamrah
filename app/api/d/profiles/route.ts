@@ -108,7 +108,7 @@ export async function POST(req: Request) {
   for (const k of SHORT_STRIP) delete data[k];
   const publicFields = Array.isArray(body.public_fields)
     ? body.public_fields
-        .filter((x: unknown): x is string => typeof x === 'string' && !['private_challenges', 'psych', 'email', ...SHORT_STRIP].includes(x))
+        .filter((x: unknown): x is string => typeof x === 'string' && !['private_challenges', 'psych', 'email', 'pub_v', ...SHORT_STRIP].includes(x))
         .slice(0, 40)
     : [];
   const token = typeof body.edit_token === 'string' && TOKEN.test(body.edit_token) ? body.edit_token : null;

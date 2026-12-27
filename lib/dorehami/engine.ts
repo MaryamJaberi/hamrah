@@ -17,6 +17,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   // A1: short form switch — hides diet/life/access/contact without deleting their code so reverting stays one line.
   const DH_SHORT_FORM = true;
   const DH_SHORT_STRIP_KEYS = ["diet", "allergy", "dislikes", "alcohol", "smoke", "weed", "access", "contact"];
+  const DH_PRIVATE_DEFAULT_KEYS = ["origin", "can_cities", "time_locations", "modes", "seats", "max_min", "avail", "free_windows", "free_note", "until"];
+  const hasExplicitPubV2 = (obj: any) => Boolean(obj && (obj.pub_v === 2 || obj.data?.pub_v === 2));
   const stripShortData = (raw: any) => {
     const out = { ...(raw || {}) };
     if (DH_SHORT_FORM) for (const k of DH_SHORT_STRIP_KEYS) delete out[k];
@@ -25,6 +27,13 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   const stripShortPub = (arr: any) => {
     const list = Array.isArray(arr) ? arr : [];
     return DH_SHORT_FORM ? list.filter((k: any) => !DH_SHORT_STRIP_KEYS.includes(k)) : [...list];
+  };
+  const seedPublicFields = (rawPub: any, explicitV2: boolean) => {
+    const cleaned = stripShortPub(rawPub).filter((k: any) => k !== "night_alone" && k !== "pub_v");
+    if (DH_SHORT_FORM && !explicitV2) {
+      return cleaned.filter((k: any) => !DH_PRIVATE_DEFAULT_KEYS.includes(k));
+    }
+    return cleaned;
   };
   let dead = false;
   root.classList.add("dh");
@@ -886,12 +895,18 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     if (existing) existing.remove();
     const cached = store.get("dh_last");
     let p = initialProf;
+    let profExplicitV2 = hasExplicitPubV2(initialProf);
     if (!p && cached && cached.name) {
       const found = OWN_PROFILE && OWN_PROFILE.name.toLowerCase() === cached.name.toLowerCase() ? OWN_PROFILE : null;
+      profExplicitV2 = hasExplicitPubV2(cached) || hasExplicitPubV2(found);
       p = found ? { ...found, data: { ...found.data, ...(cached.data || {}) }, email: cached.email || cached.data?.email } : { name: cached.name, email: cached.email || cached.data?.email, data: cached.data || {}, public_fields: cached.pub || [] };
     }
     if (!p && USER && USER.name) {
+      profExplicitV2 = hasExplicitPubV2(OWN_PROFILE) || hasExplicitPubV2(PREFILL);
       p = OWN_PROFILE || { name: USER.name, data: PREFILL?.data || {}, public_fields: [] };
+    }
+    if (p && Array.isArray(p.public_fields)) {
+      p = { ...p, public_fields: seedPublicFields(p.public_fields, profExplicitV2) };
     }
     const wrap = document.createElement("div");
     wrap.id = "dh_prof_modal";
@@ -914,7 +929,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           name: USER?.name || cached?.name || "",
           email: cached?.email || "",
           data: { ...(cached?.data || {}), free_windows: cached?.data?.free_windows || [], can_cities: cached?.data?.can_cities || [], max_min: 45 },
-          public_fields: Array.isArray(cached?.pub) ? [...cached.pub] : [...DEFAULT_PUB],
+          public_fields: Array.isArray(cached?.pub) ? seedPublicFields(cached.pub, hasExplicitPubV2(cached)) : [...DEFAULT_PUB],
         };
       }
       p.data = p.data || {};
@@ -1383,9 +1398,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           if (em) { p.email = em; p.data.email = em; }
           const safePub = stripShortPub((p.public_fields || DEFAULT_PUB).filter((f: string) => f !== "private_challenges" && f !== "psych" && f !== "email"));
           const cleanProfData = stripShortData(p.data || {});
+          if (DH_SHORT_FORM) cleanProfData.pub_v = 2;
           p.data = cleanProfData;
           saveBtn.disabled = true;
-          store.set("dh_last", { name: p.name, email: p.email || "", data: cleanProfData, pub: safePub, saved: true });
+          store.set("dh_last", { name: p.name, email: p.email || "", data: cleanProfData, pub: safePub, ...(DH_SHORT_FORM ? { pub_v: 2 } : {}), saved: true });
           const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 ${p.name || "پروفایل"}`;
           if ($("#c_org") && !$("#c_org").value && p.name) $("#c_org").value = p.name;
           dirtyForHost = true;
@@ -1416,8 +1432,9 @@ export function mount(root: HTMLElement, opts: DhOptions) {
               p.public_fields = Array.from(new Set([...p.public_fields, ...keys])).filter((f: string) => f !== "private_challenges" && f !== "psych");
               toast("👁️ عمومی شد؛ «ذخیرهٔ پروفایل من» را هم بزن");
             }
+            if (DH_SHORT_FORM) { p.data = p.data || {}; p.data.pub_v = 2; }
             dirtyForHost = true;
-            store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: p.public_fields, saved: true });
+            store.set("dh_last", { name: p.name, email: p.email || "", data: stripShortData(p.data || {}), pub: stripShortPub(p.public_fields), ...(DH_SHORT_FORM ? { pub_v: 2 } : {}), saved: true });
             drawModal();
           };
         });
@@ -2021,7 +2038,14 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     const syncCityToProfIfChecked = (ck: string) => {
       const saveChk = $("#c_loc_save_prof");
       if (ck && saveChk && saveChk.checked) {
-        const cur = store.get("dh_last") || { name: myName || "", email: myEmail || "", data: {}, pub: ["origin","can_cities","free_windows","activities","hobbies"], saved: true };
+        const cur = store.get("dh_last") || {
+          name: myName || "",
+          email: myEmail || "",
+          data: DH_SHORT_FORM ? { pub_v: 2 } : {},
+          pub: DH_SHORT_FORM ? ["activities", "hobbies"] : ["origin", "can_cities", "free_windows", "activities", "hobbies"],
+          ...(DH_SHORT_FORM ? { pub_v: 2 } : {}),
+          saved: true,
+        };
         cur.data = cur.data || {};
         const arr = Array.isArray(cur.data.can_cities) ? cur.data.can_cities : [];
         if (!arr.includes(ck)) {
@@ -2523,10 +2547,14 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   /* ============ the form (wizard) ============ */
   async function formPage(edit){
     await loadHomeData();
+    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until"], activities:["activities","budget"],
+      diet:["diet","allergy","dislikes"], life:["alcohol","smoke","weed"], more:["langs","bring","photo","quiet","access"],
+      age:["age"], job:["job"], contact:["contact"]};
+    function groupOf(k){ for (const [g,ks] of Object.entries(GROUPS)) if (ks.includes(k)) return g; return k; }
     const DEFAULT_FORM_PUB = DH_SHORT_FORM
       ? ["about","hobbies","activities","question"]
       : ["about","hobbies","activities","langs","question","origin","modes","avail"];
-    let D = {}, PUB = new Set(DEFAULT_FORM_PUB), NAME = "", isAdult = false;
+    let D = {}, PUB = new Set(DEFAULT_FORM_PUB), NAME = "", isAdult = false, userChangedVis = false;
     if (edit){
       try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set((mine.public_fields||[]).filter(k => k !== "night_alone").map(groupOf)); NAME = mine.name; } } catch(e){}
     }
@@ -2583,7 +2611,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
             const match = OWN_PROFILE && OWN_PROFILE.name.toLowerCase() === NAME.toLowerCase() ? OWN_PROFILE : null;
             if (match && match.data) {
               D = {...stripShortData(JSON.parse(JSON.stringify(match.data))), ...(em ? {email: em} : {}), avail: D.avail || {}};
-              if (match.public_fields && match.public_fields.length) PUB = new Set(stripShortPub(match.public_fields).map(groupOf));
+              if (match.public_fields && match.public_fields.length) PUB = new Set(seedPublicFields(match.public_fields, hasExplicitPubV2(match)).map(groupOf));
               quick = true; prefilled = true;
             }
           }
@@ -2878,11 +2906,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         }},
     ];
     const steps = DH_SHORT_FORM ? allSteps.filter(s => !["diet", "life", "more"].includes(s.k)) : allSteps;
-    const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until"], activities:["activities","budget"],
-      diet:["diet","allergy","dislikes"], life:["alcohol","smoke","weed"], more:["langs","bring","photo","quiet","access"],
-      age:["age"], job:["job"], contact:["contact"]};
-    function groupOf(k){ for (const [g,ks] of Object.entries(GROUPS)) if (ks.includes(k)) return g; return k; }
-    if (!edit && seed && seed.pub) PUB = new Set(stripShortPub(seed.pub.filter(k => k !== "night_alone")).map(groupOf));   // saved field list → toggle groups
+    if (!edit && seed && seed.pub) PUB = new Set(seedPublicFields(seed.pub, hasExplicitPubV2(seed)).map(groupOf));   // saved field list → toggle groups
     const idx = k => steps.findIndex(x => x.k === k);
     // quick mode path: hi → avail → review
     const nextIdx = (cur) => quick ? (steps[cur].k === "hi" ? idx("avail") : steps[cur].k === "avail" ? idx("review") : cur + 1) : cur + 1;
@@ -2916,7 +2940,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           <button class="btn grow" id="f_next">${i===steps.length-1?(edit?"ذخیرهٔ تغییرات ✓":"ثبت و دیدن نتیجه ✓"):"بعدی"}</button>
         </div></div>`;
       bindLoginLinks();
-      root.querySelectorAll("[data-vis]").forEach(el => el.onclick = () => { const g = el.dataset.vis; PUB.has(g) ? PUB.delete(g) : PUB.add(g); el.classList.toggle("on", PUB.has(g)); });
+      root.querySelectorAll("[data-vis]").forEach(el => el.onclick = () => { const g = el.dataset.vis; PUB.has(g) ? PUB.delete(g) : PUB.add(g); userChangedVis = true; el.classList.toggle("on", PUB.has(g)); });
       s.after && s.after();
       $("#f_next").onclick = next;
       if ($("#f_back")) $("#f_back").onclick = () => { s.read && s.read(); i = prevIdx(i); draw(); scrollTo(0,0); };
@@ -2934,6 +2958,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       ["about","hobbies","question"].forEach(k => pubFieldsRaw.push(k));  // these are only asked to be shared
       const pubFields = Array.from(new Set(stripShortPub(pubFieldsRaw)));
       const clean = {}; for (const [k,v] of Object.entries(stripShortData(D))) if (k !== "private_challenges" && k !== "psych" && k !== "email" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) clean[k] = v;
+      const stampPubV2 = DH_SHORT_FORM && (!edit || userChangedVis || hasExplicitPubV2(D));
+      if (stampPubV2) clean.pub_v = 2;
       try {
         const r = await rpc("dh_respond", {p_code:CODE, p_edit:edit||null, p_name:NAME, p_data:clean, p_public:pubFields});
         store.set("dh_"+CODE, {...(store.get("dh_"+CODE)||{}), title:M.title, edit:r.edit_token, name:NAME});
@@ -2941,7 +2967,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         if (D.email) keep.email = D.email;
         if (D.private_challenges) keep.private_challenges = D.private_challenges;
         if (D.psych) keep.psych = D.psych;
-        if (!USER) { store.set("dh_last", {name:NAME, email:keep.email||"", data:keep, pub:pubFields, saved:true}); }
+        if (!USER) { store.set("dh_last", {name:NAME, email:keep.email||"", data:keep, pub:pubFields, ...(stampPubV2 ? {pub_v:2} : {}), saved:true}); }
         saveProfile({name:NAME, data:keep, public_fields:pubFields}, true).catch(()=>{});
         profilesLoaded = false;
         toast("ثبت شد ✓"); go(`/d/${CODE}?tab=result`);

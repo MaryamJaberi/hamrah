@@ -36,6 +36,9 @@ test('/privacy opens without login and passes axe at 375px', async ({ page }) =>
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByRole('heading', { level: 1, name: /حریم خصوصی/ })).toBeVisible();
   await expect(page.getByText(/Autoriteit Persoonsgegevens/)).toBeVisible();
+  await expect(page.getByText(/ایرلند/)).toBeVisible();
+  await expect(page.getByText(/پاک شدن خودکار نداریم/)).toBeVisible();
+  await expect(page.getByText(/۹۰ روز/)).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 });

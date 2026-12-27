@@ -206,3 +206,111 @@ test('A1: short 7-step form, private defaults, 18+ gate, /privacy link, and stri
   expect(respondPayload.p_public || []).not.toContain('modes');
   expect(respondPayload.p_public || []).not.toContain('avail');
 });
+
+test('A1: legacy dh_last with origin/modes/avail in pub starts private, opt-in persists after A1, and edit keeps existing pub', async ({ page }) => {
+  const respondPayloads: any[] = [];
+  await page.route('**/api/d/profiles*', async (route) => {
+    if (route.request().method() === 'POST') {
+      await route.fulfill({ status: 200, json: { id: '33333333-3333-3333-3333-333333333333', edit_token: 'd'.repeat(32) } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: { recentMeetups: [] } });
+  });
+  await page.route('**/rest/v1/rpc/dh_get', async (route) => {
+    const req = route.request().postDataJSON() || {};
+    const code = req.p_code || 'leg1';
+    await route.fulfill({
+      status: 200,
+      json: {
+        code,
+        title: code === 'leg2' ? 'دورهمی دوم آزمایشی' : 'دورهمی آزمایشی',
+        organizer_name: 'مریم',
+        women_only: false,
+        options: [{ d: '2027-01-12', s: 'عصر' }],
+        count: 1,
+        anon: [],
+        people: [],
+      },
+    });
+  });
+  await page.route('**/rest/v1/rpc/dh_respond', async (route) => {
+    respondPayloads.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, json: { edit_token: 'e'.repeat(32) } });
+  });
+  await page.route('**/rest/v1/rpc/dh_mine', async (route) => {
+    await route.fulfill({
+      status: 200,
+      json: {
+        id: '44444444-4444-4444-4444-444444444444',
+        name: 'مینا',
+        data: { origin: { key: 'rotterdam', fa: 'روتردام', lat: 51.9244, lng: 4.469 }, modes: ['ov'], avail: { 0: 'yes' } },
+        public_fields: ['origin', 'modes', 'avail'],
+      },
+    });
+  });
+
+  // Seed legacy dh_last (no pub_v) with origin, modes, avail in pub
+  await page.goto('/d');
+  await page.evaluate(() => {
+    localStorage.setItem('dh_guide_seen', '1');
+    localStorage.setItem(
+      'dh_last',
+      JSON.stringify({
+        name: 'مینا',
+        data: {
+          origin: { key: 'rotterdam', fa: 'روتردام', lat: 51.9244, lng: 4.469 },
+          modes: ['ov'],
+          activities: ['cafe'],
+        },
+        pub: ['origin', 'can_cities', 'modes', 'avail', 'free_windows', 'activities'],
+        saved: true,
+      }),
+    );
+  });
+
+  // 1) Fresh answer with legacy dh_last: quick mode opens hi -> avail -> review, and origin/modes/avail must start private
+  await page.goto('/d/leg1?form=1');
+  await page.locator('#f_next').click(); // hi -> avail
+  await expect(page.locator('[data-vis="avail"]')).not.toHaveClass(/\bon\b/);
+  await page.locator('[data-av="0:yes"]').click();
+  await page.locator('#f_next').click(); // avail -> review
+
+  // Jump to origin and modes: both must start private despite legacy dh_last.pub
+  await page.locator('[data-jump="origin"]').click();
+  await expect(page.locator('[data-vis="origin"]')).not.toHaveClass(/\bon\b/);
+  // User explicitly turns origin visibility ON after this change
+  await page.locator('[data-vis="origin"]').click();
+  await expect(page.locator('[data-vis="origin"]')).toHaveClass(/\bon\b/);
+  await page.locator('#f_next').click(); // origin -> modes
+  await expect(page.locator('[data-vis="modes"]')).not.toHaveClass(/\bon\b/);
+  await page.locator('#f_next').click(); // modes -> avail
+  await expect(page.locator('[data-vis="avail"]')).not.toHaveClass(/\bon\b/);
+  await page.locator('#f_next').click(); // avail -> activities
+  await page.locator('#f_next').click(); // activities -> me
+  await page.locator('#f_next').click(); // me -> review
+  await page.locator('#f_adult').check();
+  await page.locator('#f_next').click();
+  await expect.poll(() => respondPayloads.length).toBe(1);
+
+  expect(respondPayloads[0].p_public).toContain('origin');
+  expect(respondPayloads[0].p_public).not.toContain('modes');
+  expect(respondPayloads[0].p_public).not.toContain('avail');
+
+  // 2) Next fresh answer on a second meetup: user's post-A1 opt-in for origin stays ON, modes/avail stay OFF
+  await page.goto('/d/leg2?form=1');
+  await page.locator('#f_next').click(); // hi -> avail
+  await expect(page.locator('[data-vis="avail"]')).not.toHaveClass(/\bon\b/);
+  await page.locator('[data-av="0:yes"]').click();
+  await page.locator('#f_next').click(); // avail -> review
+  await page.locator('[data-jump="origin"]').click();
+  await expect(page.locator('[data-vis="origin"]')).toHaveClass(/\bon\b/);
+
+  // 3) Editing an existing answer (leg1, which has dh_leg1.edit saved) preserves dh_mine's public_fields unchanged
+  await page.goto('/d/leg1?form=1');
+  await page.locator('#f_next').click(); // hi -> origin
+  await expect(page.locator('[data-vis="origin"]')).toHaveClass(/\bon\b/);
+  await page.locator('#f_next').click(); // origin -> modes
+  await expect(page.locator('[data-vis="modes"]')).toHaveClass(/\bon\b/);
+  await page.locator('#f_next').click(); // modes -> avail
+  await expect(page.locator('[data-vis="avail"]')).toHaveClass(/\bon\b/);
+});
