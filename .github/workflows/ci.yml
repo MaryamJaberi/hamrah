@@ -8,10 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL || 'https://example.supabase.co' }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY || 'placeholder' }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.TEST_SUPABASE_SERVICE_ROLE_KEY || 'placeholder' }}
-      E2E_TEST_SECRET: ${{ secrets.E2E_TEST_SECRET }}
+      # Pinned so a new CLI release cannot break the tests by itself.
+      SUPABASE: npx --yes supabase@2.122.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +17,25 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
+      # A throwaway Supabase inside this job: all migrations on an empty database, no secrets, no live data.
+      - name: Start test database
+        run: $SUPABASE start
+      - name: Point the app and the tests at it
+        run: |
+          eval "$($SUPABASE status -o env 2>/dev/null)"
+          secret=$(openssl rand -hex 16)
+          {
+            echo "TEST_DB_URL=$DB_URL"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "E2E_TEST_SECRET=$secret"
+            echo "BOT_PASSWORD=$secret"
+          } >> "$GITHUB_ENV"
+      - name: SQL tests
+        run: for f in supabase/tests/*.sql; do echo "$f"; psql "$TEST_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f" || exit 1; done
+      - name: Seed test bots
+        run: psql "$TEST_DB_URL" -v ON_ERROR_STOP=1 -q -c "set hamrah.bot_password = '$BOT_PASSWORD'" -f supabase/seed/bots.sql
       - run: npx playwright test --project=mobile
       - uses: actions/upload-artifact@v4
         if: failure()

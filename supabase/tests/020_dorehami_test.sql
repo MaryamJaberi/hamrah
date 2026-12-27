@@ -1,6 +1,9 @@
--- Tests for 020_dorehami. Run inside a transaction; everything is rolled back.
--- Uses two existing profiles (pass their ids): replace :A / :B or run as-is on hamrah-dev seed data.
+-- Tests for 020_dorehami. Creates its own two members (A, B); everything is rolled back.
 begin;
+insert into auth.users (id, email) values
+  ('cccccccc-0000-0000-0000-000000000001','m1@t.test'), ('cccccccc-0000-0000-0000-000000000002','m2@t.test');
+insert into public.profiles (id, name) values
+  ('cccccccc-0000-0000-0000-000000000001','A'), ('cccccccc-0000-0000-0000-000000000002','B') on conflict (id) do nothing;
 create temp table t_ctx (k text primary key, v text) on commit drop;
 grant all on t_ctx to anon, authenticated;
 
@@ -27,7 +30,7 @@ end $$;
 reset role;
 
 -- ---------- member A claims the meetup (as organizer), answers, B answers ----------
-select set_config('request.jwt.claims', '{"sub":"c0d2d502-2559-4711-aa8f-c15fa6354f31","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000001","role":"authenticated"}', true);
 set local role authenticated;
 do $$ declare n int; g jsonb; r jsonb; begin
   n := public.dh_claim(jsonb_build_array(jsonb_build_object('code',(select v from t_ctx where k='code'),'admin',(select v from t_ctx where k='admin'))));
@@ -43,7 +46,7 @@ do $$ declare n int; g jsonb; r jsonb; begin
 end $$;
 reset role;
 
-select set_config('request.jwt.claims', '{"sub":"c220afc8-a620-44f8-807a-3e9619b828eb","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000002","role":"authenticated"}', true);
 set local role authenticated;
 do $$ declare g jsonb; begin
   g := public.dh_get((select v from t_ctx where k='code'), null);
@@ -56,12 +59,12 @@ do $$ declare g jsonb; begin
 end $$;
 reset role;
 
-select set_config('request.jwt.claims', '{"sub":"c0d2d502-2559-4711-aa8f-c15fa6354f31","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"cccccccc-0000-0000-0000-000000000001","role":"authenticated"}', true);
 set local role authenticated;
 do $$ declare pid uuid; begin
   pid := public.dh_to_plan((select v from t_ctx where k='code'), null);
   insert into t_ctx values ('plan', pid::text);
-  assert public.outing_is_member(pid, 'c220afc8-a620-44f8-807a-3e9619b828eb'), 'answered member added to plan';
+  assert public.outing_is_member(pid, 'cccccccc-0000-0000-0000-000000000002'), 'answered member added to plan';
   assert (select status from public.outing_plans where id = pid) = 'confirmed', 'final carried over';
   assert (select count(*) from public.outing_plan_places where plan_id = pid) = 1, 'venue carried over';
   assert public.dh_to_plan((select v from t_ctx where k='code'), null) = pid, 'idempotent';
