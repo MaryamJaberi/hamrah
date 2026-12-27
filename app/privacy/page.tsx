@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 // Public contact address for privacy requests.
-const CONTACT_EMAIL = 'm.jaberi1212@gmail.com';
+const CONTACT_EMAIL = 'hamrahsolonovate@gmail.com';
 
 export default function PrivacyPage() {
   return (
