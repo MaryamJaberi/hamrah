@@ -1,0 +1,24 @@
+# Local, throwaway Supabase for tests (CI and `supabase start`). It never touches the live project:
+# live migrations are still run by hand, after Maryam approves them.
+project_id = "hamrah-test"
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://localhost:3000"
+
+[studio]
+enabled = false
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[inbucket]
+enabled = false

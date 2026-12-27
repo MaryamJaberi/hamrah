@@ -28,7 +28,7 @@ Evidence = files in the repository. See the line above for what was actually run
 | Outings «بریم بیرون» MO-1: conversational profile, group plans with invite link, time/activity/place votes, free OSM map (Leaflet), icebreakers, open invites, like-minded matching, mutual-reveal privacy | `app/(app)/out/*`, `lib/outings.ts`, `lib/places.ts`, migrations `010`–`012`, `supabase/tests/010_outings_test.sql`, `e2e/outings.spec.ts` |
 | Dorehami «دورهمی» (module DH): one public link `/d/<code>`, 10-step form without an account, fair city/day/place suggestion, member prefill and quick mode, claim after sign-up, convert to an outing plan, edit / expiry / archive, public feed, saved profile with a share link, four self-discovery quizzes, matching for signed-in members | `app/d/*`, `app/api/d/*`, `lib/dorehami/*`, migrations `020`–`025`, `supabase/tests/020_dorehami_test.sql`, `supabase/tests/025_privacy_test.sql`, `e2e/dorehami.spec.ts`, `e2e/dorehami-api.spec.ts` ([spec/12-DOREHAMI.fa.md](spec/12-DOREHAMI.fa.md)) |
 | Test bots for the test database | `supabase/seed/bots.sql`, `scripts/bots.mjs`, `e2e/bots.spec.ts` |
-| CI: `npm ci` → typecheck → Playwright (mobile project) | `.github/workflows/ci.yml` (Playwright starts the app with `npm run build && npm start`, so the build is covered; without test secrets the logged-in and database tests are skipped) |
+| CI: `npm ci` → typecheck → throwaway local Supabase with all migrations → SQL tests → Playwright (mobile project), logged-in and bot tests included | `.github/workflows/ci.yml` (Playwright starts the app with `npm run build && npm start`, so the build is covered), `supabase/config.toml` |
 
 ### Build-plan milestones ([spec/09-BUILD-PLAN.md](spec/09-BUILD-PLAN.md))
 
