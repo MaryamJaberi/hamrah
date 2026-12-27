@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-const PUBLIC = ['/login', '/auth'];
+const PUBLIC = ['/login', '/auth', '/privacy'];
 // «دورهمی» links are opened by guests from a group chat: no account needed. ('/d' exactly, not '/discover')
 const isDorehami = (p: string) => p === '/d' || p.startsWith('/d/');
 // pages we may send someone back to after login/onboarding

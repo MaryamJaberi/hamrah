@@ -23,8 +23,19 @@ test('login: can switch to phone', async ({ page }) => {
   await expect(page.getByLabel('شماره موبایل')).toBeVisible();
 });
 
-test('login page has no serious a11y violations', async ({ page }) => {
+test('login page has no serious a11y violations and links to /privacy', async ({ page }) => {
   await page.goto('/login');
+  await expect(page.getByRole('link', { name: /حریم خصوصی/ })).toHaveAttribute('href', '/privacy');
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+});
+
+test('/privacy opens without login and passes axe at 375px', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/privacy');
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole('heading', { level: 1, name: /حریم خصوصی/ })).toBeVisible();
+  await expect(page.getByText(/Autoriteit Persoonsgegevens/)).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 });

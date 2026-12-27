@@ -14,6 +14,18 @@ export type DhOptions = {
 
 export function mount(root: HTMLElement, opts: DhOptions) {
   const sb = opts.sb, USER = opts.user, PREFILL = opts.prefill;
+  // A1: short form switch — hides diet/life/access/contact without deleting their code so reverting stays one line.
+  const DH_SHORT_FORM = true;
+  const DH_SHORT_STRIP_KEYS = ["diet", "allergy", "dislikes", "alcohol", "smoke", "weed", "access", "contact"];
+  const stripShortData = (raw: any) => {
+    const out = { ...(raw || {}) };
+    if (DH_SHORT_FORM) for (const k of DH_SHORT_STRIP_KEYS) delete out[k];
+    return out;
+  };
+  const stripShortPub = (arr: any) => {
+    const list = Array.isArray(arr) ? arr : [];
+    return DH_SHORT_FORM ? list.filter((k: any) => !DH_SHORT_STRIP_KEYS.includes(k)) : [...list];
+  };
   let dead = false;
   root.classList.add("dh");
   root.innerHTML = `<div class="wrap" id="dh-app"></div><div class="toast" id="toast"></div>`;
@@ -564,11 +576,13 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   async function saveProfile(prof, fromForm = false){
     const last = store.get("dh_own") || {};
     const own = fromForm && last.name && last.name !== prof.name ? {} : last;
-    const { email, ...data } = prof.data || {};   // the email stays in this browser
+    const { email, ...rawData } = prof.data || {};   // the email stays in this browser
+    const data = stripShortData(rawData);
+    const public_fields = stripShortPub(prof.public_fields);
     const res = await fetch("/api/d/profiles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: prof.name, data, public_fields: prof.public_fields, edit_token: own.edit || null })
+      body: JSON.stringify({ name: prof.name, data, public_fields, edit_token: own.edit || null })
     });
     if (!res.ok) throw new Error("profile_save_failed");
     const j = await res.json();
@@ -893,7 +907,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       }).catch(() => { myServerMeetups = []; });
     }
 
-    const DEFAULT_PUB = ["origin", "can_cities", "free_windows", "activities", "hobbies"];
+    const DEFAULT_PUB = DH_SHORT_FORM ? ["activities", "hobbies"] : ["origin", "can_cities", "free_windows", "activities", "hobbies"];
     const ensureProfileObj = () => {
       if (!p) {
         p = {
@@ -926,7 +940,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       const psych = (d.psych && typeof d.psych === "object") ? d.psych : {};
       const psychCount = Object.keys(psych).filter(k => Boolean(psych[k])).length;
       const emailVal = p?.email || d.email || "";
-      const ORDER = ["origin","can_cities","free_windows","free_note","modes","max_min","activities","budget","diet","hobbies","age","job","about","question"];
+      const ORDER = ["origin","can_cities","free_windows","free_note","modes","max_min","activities","budget","diet","hobbies","age","job","about","question"]
+        .filter(k => !DH_SHORT_FORM || !DH_SHORT_STRIP_KEYS.includes(k));
       const tags = p ? ORDER.map(k => { const v = showVal(k, d[k]); return v ? `<span class="summary-tag"><b>${LABEL[k]}:</b>${esc(v)}</span>` : ""; }).filter(Boolean).join("") : "";
       const ownId = store.get("dh_own")?.id || OWN_PROFILE?.id;
       const shareUrl = p && ownId ? `${location.origin}/d?u=${encodeURIComponent(ownId)}` : "";
@@ -1150,6 +1165,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
               </div>
 
               <div style="margin-top:14px;padding:10px 12px;border-radius:12px;background:#faf9fe;border:1px solid #e7e2f5">
+                ${DH_SHORT_FORM ? "" : `
                 <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px">
                   <b style="font-size:13px">🛡️ مرزهای سبک زندگی (سیگار و الکل):</b>
                   ${renderVisPill("life", ["smoke","alcohol","weed"])}
@@ -1160,8 +1176,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
                   <span class="chip sm ${d.alcohol==="none_place"?"on":""}" data-pmalc="none_place">🥤 بدون الکل ترجیح می‌دهم</span>
                   <span class="chip sm ${d.alcohol==="ok"?"on":""}" data-pmalc="ok">🍷 با الکل مشکلی ندارم</span>
                   <span class="chip sm ${(d.weed==="fine"||d.weed==="use")?"on":""}" data-pmweed="fine">🌿 با تجربه‌های مجاز هلند اوکیم</span>
-                </div>
-                <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px dashed #e2dcf5">
+                </div>`}
+                <div class="row" style="justify-content:space-between;align-items:center;${DH_SHORT_FORM ? "" : "margin-top:10px;padding-top:8px;border-top:1px dashed #e2dcf5"}">
                   <span class="tiny">✨ علایق و فعالیت‌های من</span>
                   ${renderVisPill("activities", ["activities","hobbies"])}
                 </div>
@@ -1365,14 +1381,16 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           const nm = (wrap.querySelector("#pm_name")?.value || "").trim() || p.name;
           p.name = nm;
           if (em) { p.email = em; p.data.email = em; }
-          const safePub = (p.public_fields || DEFAULT_PUB).filter((f: string) => f !== "private_challenges" && f !== "psych" && f !== "email");
+          const safePub = stripShortPub((p.public_fields || DEFAULT_PUB).filter((f: string) => f !== "private_challenges" && f !== "psych" && f !== "email"));
+          const cleanProfData = stripShortData(p.data || {});
+          p.data = cleanProfData;
           saveBtn.disabled = true;
-          store.set("dh_last", { name: p.name, email: p.email || "", data: p.data || {}, pub: safePub, saved: true });
+          store.set("dh_last", { name: p.name, email: p.email || "", data: cleanProfData, pub: safePub, saved: true });
           const tb = $("#tb_prof_btn"); if (tb) tb.textContent = `👤 ${p.name || "پروفایل"}`;
           if ($("#c_org") && !$("#c_org").value && p.name) $("#c_org").value = p.name;
           dirtyForHost = true;
           try {
-            await saveProfile({ name: p.name, data: p.data, public_fields: safePub });
+            await saveProfile({ name: p.name, data: cleanProfData, public_fields: safePub });
             toast("پروفایل و تنظیمات حریم خصوصی ذخیره شد ✓");
             drawModal();
           } catch(e) { toast("روی همین گوشی ذخیره شد ✓ (همگام‌سازی سرور انجام نشد)"); }
@@ -2505,7 +2523,10 @@ export function mount(root: HTMLElement, opts: DhOptions) {
   /* ============ the form (wizard) ============ */
   async function formPage(edit){
     await loadHomeData();
-    let D = {}, PUB = new Set(["about","hobbies","activities","langs","question","origin","modes","avail"]), NAME = "";
+    const DEFAULT_FORM_PUB = DH_SHORT_FORM
+      ? ["about","hobbies","activities","question"]
+      : ["about","hobbies","activities","langs","question","origin","modes","avail"];
+    let D = {}, PUB = new Set(DEFAULT_FORM_PUB), NAME = "", isAdult = false;
     if (edit){
       try { const mine = await rpc("dh_mine", {p_code:CODE, p_edit:edit}); if (mine){ D = mine.data||{}; PUB = new Set((mine.public_fields||[]).filter(k => k !== "night_alone").map(groupOf)); NAME = mine.name; } } catch(e){}
     }
@@ -2515,11 +2536,11 @@ export function mount(root: HTMLElement, opts: DhOptions) {
     const last = !USER ? store.get("dh_last") : null;
     const seed = PREFILL || (last && last.data ? last : null);
     if (!edit && seed) {
-      D = JSON.parse(JSON.stringify(seed.data || {})); NAME = seed.name || ""; prefilled = true;
+      D = stripShortData(JSON.parse(JSON.stringify(seed.data || {}))); NAME = seed.name || ""; prefilled = true;
       quick = !!seed.saved;
     }
     D.avail = {...(edit ? D.avail : {})};
-    const steps = [
+    const allSteps = [
       {k:"hi", t:"سلام 👋", draw: () => `
         <div style="background:#f8f6ff;border:1.5px solid #e1daf7;border-radius:14px;padding:10px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
           <div>
@@ -2539,18 +2560,18 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         ${M.note?`<div class="okbox" style="margin:8px 0;background:#f6f4fe;border-color:#d7cbfa">💬 <b>پیام ${esc(M.organizer_name || "برگزارکننده")}:</b> ${esc(M.note.replace(/^\[همراه دو‌نفره\]\s*/, ""))}</div>`:""}
         ${(() => {
           const mFit = computeEventMatch(M, D);
-          if (mFit.score < 0) return `<div class="okbox" style="margin:6px 0;background:#fff5f5;border-color:#ffd0d0;color:#b91c1c">🛡️ <b>یادآوری امن (فقط برای خودت):</b> یکی از ترجیح‌های سیگار/الکل این قرار ممکن است با مرزهای پروفایلت متفاوت باشد.</div>`;
+          if (!DH_SHORT_FORM && mFit.score < 0) return `<div class="okbox" style="margin:6px 0;background:#fff5f5;border-color:#ffd0d0;color:#b91c1c">🛡️ <b>یادآوری امن (فقط برای خودت):</b> یکی از ترجیح‌های سیگار/الکل این قرار ممکن است با مرزهای پروفایلت متفاوت باشد.</div>`;
           if (mFit.badge) return `<div class="okbox" style="margin:6px 0;background:#eefbf6;border-color:#b7ebd6;color:#0e5f4d">${esc(mFit.badge)} <span class="tiny">(محاسبهٔ خصوصی بدون افشای اطلاعات)</span></div>`;
           return "";
         })()}
         <p class="muted">بگو چه روزها، چه ساعت‌هایی و تا چه محدوده‌ای روی نقشه می‌توانی بیایی تا بهترین زمان و مکان مشترک برای همه پیدا شود. ${M.women_only?"<b>این دورهمی فقط برای خانم‌هاست.</b>":""}</p>
-        ${quick?`<div class="okbox">✨ جواب‌های دفعهٔ قبلت را گذاشتم: مبدأ (${esc(D.origin?.fa || "ثبت‌شده")})، وسیله، غذا، ترجیح‌ها و حریم خصوصی. فقط ساعت‌ها و محدوده‌ای که این بار می‌تونی رو بزن؛ در صفحهٔ آخر هر بخش را خواستی با یک ضربه عوض کن.</div>`
+        ${quick?`<div class="okbox">✨ جواب‌های دفعهٔ قبلت را گذاشتم: مبدأ (${esc(D.origin?.fa || "ثبت‌شده")})، وسیله، ${DH_SHORT_FORM ? "فعالیت‌ها" : "غذا، ترجیح‌ها"} و حریم خصوصی. فقط ساعت‌ها و محدوده‌ای که این بار می‌تونی رو بزن؛ در صفحهٔ آخر هر بخش را خواستی با یک ضربه عوض کن.</div>`
           : prefilled?`<div class="note">✨ چند جواب را از پروفایل «همراه»ت پر کردم. هر کدام را خواستی عوض کن.</div>`:""}
         <label class="f">اسمت</label>
         <input type="text" id="f_name" maxlength="40" value="${esc(NAME)}" placeholder="مثلاً مریم یا سارا">
         <label class="f">📧 ایمیل (اختیاری؛ فقط روی همین دستگاه می‌ماند. برای داشتن پروفایل در همهٔ دستگاه‌ها وارد حساب همراه شو)</label>
         <input type="email" id="f_email" class="ltr" maxlength="120" value="${esc(D.email || "")}" placeholder="you@gmail.com">
-        <div class="okbox" style="margin-top:10px">🔒 زیر هر سؤال یک کلید هست: <b>«به بقیه نشان بده»</b>. اگر خاموش باشد، جوابت فقط به‌صورت بی‌نام در حساب‌ها می‌آید. در جمع‌های خیلی کوچک شاید بشود حدس زد جواب مال کیست.</div>`,
+        <div class="okbox" style="margin-top:10px">🔒 زیر هر سؤال یک کلید هست: <b>«به بقیه نشان بده»</b>. اگر خاموش باشد، جوابت فقط به‌صورت بی‌نام در حساب‌ها می‌آید. در جمع‌های خیلی کوچک شاید بشود حدس زد جواب مال کیست. <a href="/privacy" data-ext="1" style="color:var(--p);font-weight:700;text-decoration:underline;margin-right:4px">متن حریم خصوصی را بخوان</a></div>`,
         after: () => {},
         read: () => {
           NAME = $("#f_name").value.trim();
@@ -2561,8 +2582,8 @@ export function mount(root: HTMLElement, opts: DhOptions) {
           if (!prefilled && !edit) {
             const match = OWN_PROFILE && OWN_PROFILE.name.toLowerCase() === NAME.toLowerCase() ? OWN_PROFILE : null;
             if (match && match.data) {
-              D = {...JSON.parse(JSON.stringify(match.data)), ...(em ? {email: em} : {}), avail: D.avail || {}};
-              if (match.public_fields && match.public_fields.length) PUB = new Set(match.public_fields.map(groupOf));
+              D = {...stripShortData(JSON.parse(JSON.stringify(match.data))), ...(em ? {email: em} : {}), avail: D.avail || {}};
+              if (match.public_fields && match.public_fields.length) PUB = new Set(stripShortPub(match.public_fields).map(groupOf));
               quick = true; prefilled = true;
             }
           }
@@ -2686,7 +2707,7 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         <div style="margin-top:14px;background:#f3effe;border:1.5px dashed #cdbbf5;border-radius:14px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
           <div>
             <b style="font-size:13px;color:var(--p);display:block">⚡ می‌خواهی سریع‌تر تمام شود؟</b>
-            <span class="tiny">ساعت‌ها و شهرهایت را زدی؟ می‌توانی بدون پاسخ به سؤالات غذا یا الکل همین حالا ثبت کنی:</span>
+            <span class="tiny">ساعت‌ها و شهرهایت را زدی؟ می‌توانی بدون پاسخ به ${DH_SHORT_FORM ? "سؤالات اختیاری بعدی" : "سؤالات غذا یا الکل"} همین حالا ثبت کنی:</span>
           </div>
           <button type="button" class="btn sm" id="f_fast_done" style="background:var(--ok);color:#fff">ثبت سریع و بررسی نهایی ←</button>
         </div>`,
@@ -2797,14 +2818,15 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         <label class="f">📸 عکس و استوری</label>
         <div class="opts">${Object.entries({ok:["📸","عکس و استوری اوکی است"],nofaces:["🙈","عکس بله، ولی صورتم جایی پست نشود"],no:["🚫","لطفاً هیچ عکسی از من پست نشود"]}).map(([k,[e,l]])=>`<div class="opt ${D.photo===k?"on":""}" data-photo="${k}"><span class="e">${e}</span><div><b>${l}</b></div></div>`).join("")}</div>
         <div class="opt ${D.quiet?"on":""}" id="f_quiet" style="margin-top:10px"><span class="e">🤫</span><div><b>جای آرام و کم‌سروصدا را ترجیح می‌دهم</b><span>که بشود حرف زد</span></div></div>
+        ${DH_SHORT_FORM ? "" : `
         <label class="f">♿ نیاز خاصی برای جا داری؟ (اختیاری)</label>
-        <input type="text" id="f_acc" maxlength="120" value="${esc(D.access||"")}" placeholder="مثلاً پله نداشته باشد، کالسکه، جای نشستن…">
+        <input type="text" id="f_acc" maxlength="120" value="${esc(D.access||"")}" placeholder="مثلاً پله نداشته باشد، کالسکه، جای نشستن…">`}
         ${visT("more","این‌ها را با اسمم نشان بده")}`,
         after: () => {
           multi("[data-lang]", "langs"); oneOf("[data-bring]", v => D.bring = v); oneOf("[data-photo]", v => D.photo = v, ".opt");
           $("#f_quiet").onclick = e => { D.quiet = !D.quiet; e.currentTarget.classList.toggle("on", D.quiet); };
         },
-        read: () => { D.access = $("#f_acc").value.trim(); }},
+        read: () => { if (!DH_SHORT_FORM && $("#f_acc")) D.access = $("#f_acc").value.trim(); }},
       {k:"me", t:"کمی از خودت", draw: () => `
         <h2>🪪 کمی از خودت <span class="tiny">(همه اختیاری)</span></h2>
         <p class="muted">برای اینکه یخ زودتر بشکند. هر کدام را خواستی خصوصی کن.</p>
@@ -2820,30 +2842,47 @@ export function mount(root: HTMLElement, opts: DhOptions) {
         <input type="text" id="f_about" maxlength="160" value="${esc(D.about||"")}" placeholder="مثلاً: عاشق قهوه و پیاده‌روی کنار آبم">
         <label class="f">یک سؤال که دوست داری از جمع بپرسی</label>
         <input type="text" id="f_q" maxlength="160" value="${esc(D.question||"")}" placeholder="مثلاً: بهترین جایی که در هلند پیدا کردی کجاست؟">
+        ${DH_SHORT_FORM ? "" : `
         <label class="f">راه ارتباط (اختیاری)</label>
         <input type="text" id="f_contact" maxlength="80" value="${esc(D.contact||"")}" placeholder="اینستاگرام یا شماره، اگر خواستی">
-        ${visT("contact","راه ارتباطم را نشان بده")}`,
+        ${visT("contact","راه ارتباطم را نشان بده")}`}`,
         after: () => { oneOf("[data-age]", v => D.age = v); multi("[data-hob]", "hobbies"); },
-        read: () => { D.job = $("#f_job").value.trim(); D.about = $("#f_about").value.trim(); D.question = $("#f_q").value.trim(); D.contact = $("#f_contact").value.trim(); }},
+        read: () => { D.job = $("#f_job").value.trim(); D.about = $("#f_about").value.trim(); D.question = $("#f_q").value.trim(); if (!DH_SHORT_FORM && $("#f_contact")) D.contact = $("#f_contact").value.trim(); }},
       {k:"review", t:"مرور", draw: () => {
         const pub = [], priv = [];
         for (const k of Object.keys(LABEL)) {
+          if (DH_SHORT_FORM && DH_SHORT_STRIP_KEYS.includes(k)) continue;
           const v = k === "avail" ? M.options.map((o,i)=>D.avail[i]==="yes"?fmtOpt(o):null).filter(Boolean).join(" · ") : showVal(k, D[k]);
           if (!v) continue;
           (PUB.has(groupOf(k)) ? pub : priv).push(`<div class="kv"><b>${LABEL[k]}:</b> ${esc(v)}</div>`);
         }
-        const SECT = [["origin","📍 مبدأ"],["modes","🚆 وسیله"],["avail","📅 روزها"],["activities","✨ کار و بودجه"],["diet","🍽️ غذا"],["life","🍷 الکل و سیگار"],["more","🧡 چیزهای دیگر"],["me","🪪 از خودت"]];
+        const ALL_SECT = [["origin","📍 شهر"],["modes","🚆 وسیله"],["avail","📅 روزها"],["activities","✨ فعالیت و بودجه"],["diet","🍽️ غذا"],["life","🍷 الکل و سیگار"],["more","🧡 چیزهای دیگر"],["me","🪪 کمی از خودت"]];
+        const SECT = DH_SHORT_FORM ? ALL_SECT.filter(([k]) => !["diet","life","more"].includes(k)) : ALL_SECT;
         return `<h2>✅ آماده است، ${esc(NAME)}</h2>
           <div class="chips" style="margin:6px 0 4px">${SECT.map(([k,l])=>`<span class="chip" data-jump="${k}">✏️ ${l}</span>`).join("")}</div>
           <h3>👀 بقیه این‌ها را با اسمت می‌بینند</h3>${pub.join("") || '<p class="tiny">هیچ چیز (فقط اسمت)</p>'}
           <h3>🔒 خصوصی (فقط بی‌نام در حساب‌ها)</h3>${priv.join("") || '<p class="tiny">هیچ چیز</p>'}
-          <p class="tiny" style="margin-top:10px">برای عوض کردن هر بخش، دکمه‌اش را بالا بزن. بعداً هم می‌توانی فرمت را ویرایش یا پاک کنی.${USER?" این جواب‌ها برای دورهمی بعدی‌ات هم یادم می‌ماند (به‌جز روزها).":""}</p>`; }},
+          <label class="row" for="f_adult" style="gap:8px;align-items:flex-start;margin-top:14px;padding:10px 12px;border-radius:12px;background:#faf8ff;border:1.5px solid #dfd7f3;cursor:pointer">
+            <input type="checkbox" id="f_adult" ${isAdult ? "checked" : ""} style="width:auto;margin-top:3px">
+            <span style="font-size:13.5px;line-height:1.6">تأیید می‌کنم که <b>۱۸ سال یا بیشتر</b> دارم <span class="tiny muted">(سن ذخیره نمی‌شود)</span></span>
+          </label>
+          <p class="tiny" style="margin-top:10px">برای عوض کردن هر بخش، دکمه‌اش را بالا بزن. بعداً هم می‌توانی فرمت را ویرایش یا پاک کنی. <a href="/privacy" data-ext="1" style="color:var(--p);text-decoration:underline">حریم خصوصی</a>${USER?" · این جواب‌ها برای دورهمی بعدی‌ات هم یادم می‌ماند (به‌جز روزها).":""}</p>`; },
+        after: () => {
+          const cb = $("#f_adult");
+          if (cb) cb.onchange = () => { isAdult = cb.checked; };
+        },
+        read: () => {
+          const cb = $("#f_adult");
+          if (cb) isAdult = cb.checked;
+          if (!isAdult) return "پیش از ثبت، تیک «۱۸ سال یا بیشتر دارم» لازم است.";
+        }},
     ];
+    const steps = DH_SHORT_FORM ? allSteps.filter(s => !["diet", "life", "more"].includes(s.k)) : allSteps;
     const GROUPS = {origin:["origin","can_cities","time_locations"], modes:["modes","seats","max_min"], avail:["avail","free_windows","free_note","until"], activities:["activities","budget"],
       diet:["diet","allergy","dislikes"], life:["alcohol","smoke","weed"], more:["langs","bring","photo","quiet","access"],
       age:["age"], job:["job"], contact:["contact"]};
     function groupOf(k){ for (const [g,ks] of Object.entries(GROUPS)) if (ks.includes(k)) return g; return k; }
-    if (!edit && seed && seed.pub) PUB = new Set(seed.pub.filter(k => k !== "night_alone").map(groupOf));   // saved field list → toggle groups
+    if (!edit && seed && seed.pub) PUB = new Set(stripShortPub(seed.pub.filter(k => k !== "night_alone")).map(groupOf));   // saved field list → toggle groups
     const idx = k => steps.findIndex(x => x.k === k);
     // quick mode path: hi → avail → review
     const nextIdx = (cur) => quick ? (steps[cur].k === "hi" ? idx("avail") : steps[cur].k === "avail" ? idx("review") : cur + 1) : cur + 1;
@@ -2891,13 +2930,14 @@ export function mount(root: HTMLElement, opts: DhOptions) {
       if (err) { $("#f_err").innerHTML = `<div class="err">${esc(err)}</div>`; return; }
       if (i < steps.length-1) { i = nextIdx(i); draw(); scrollTo(0,0); return; }
       const b = $("#f_next"); b.disabled = true; b.innerHTML = `<span class="spin"></span>`;
-      const pubFields = []; for (const [g,ks] of Object.entries(GROUPS)) if (PUB.has(g)) pubFields.push(...ks);
-      ["about","hobbies","question"].forEach(k => pubFields.push(k));  // these are only asked to be shared
-      const clean = {}; for (const [k,v] of Object.entries(D)) if (k !== "private_challenges" && k !== "psych" && k !== "email" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) clean[k] = v;
+      const pubFieldsRaw = []; for (const [g,ks] of Object.entries(GROUPS)) if (PUB.has(g)) pubFieldsRaw.push(...ks);
+      ["about","hobbies","question"].forEach(k => pubFieldsRaw.push(k));  // these are only asked to be shared
+      const pubFields = Array.from(new Set(stripShortPub(pubFieldsRaw)));
+      const clean = {}; for (const [k,v] of Object.entries(stripShortData(D))) if (k !== "private_challenges" && k !== "psych" && k !== "email" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) clean[k] = v;
       try {
         const r = await rpc("dh_respond", {p_code:CODE, p_edit:edit||null, p_name:NAME, p_data:clean, p_public:pubFields});
         store.set("dh_"+CODE, {...(store.get("dh_"+CODE)||{}), title:M.title, edit:r.edit_token, name:NAME});
-        const keep = {...clean}; delete keep.avail;
+        const keep = stripShortData({...clean}); delete keep.avail;
         if (D.email) keep.email = D.email;
         if (D.private_challenges) keep.private_challenges = D.private_challenges;
         if (D.psych) keep.psych = D.psych;

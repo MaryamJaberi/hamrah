@@ -223,6 +223,13 @@ export default function Login() {
         <span className="leading-relaxed">🌿 <b>دورهمی و «بریم بیرون؟»</b> <span className="text-muted text-xs">(بدون نیاز به ثبت‌نام)</span></span>
         <span className="text-indigo-950 font-extrabold whitespace-nowrap shrink-0">شروع آزاد ←</span>
       </Link>
+      <p className="text-center text-xs text-muted mt-4">
+        پیش از ورود یا ثبت پاسخ، می‌توانی{' '}
+        <Link href="/privacy" className="text-indigo-950 font-bold underline">
+          صفحهٔ حریم خصوصی و نگهداری داده‌ها
+        </Link>{' '}
+        را بخوانی.
+      </p>
     </main>
   );
 }
