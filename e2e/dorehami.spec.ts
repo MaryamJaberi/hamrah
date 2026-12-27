@@ -30,9 +30,10 @@ test('guest: create → answer → result → finalize → delete', async ({ pag
   await page.locator('#f_next').click();
   for (const el of await page.locator('[data-av$=":yes"]').all()) await el.click();
   await page.locator('#f_next').click();
-  // optional steps
-  for (let i = 0; i < 5; i++) await page.locator('#f_next').click();
+  // optional steps in short form: activities, me
+  for (let i = 0; i < 2; i++) await page.locator('#f_next').click();
   await expect(page.getByRole('heading', { name: /آماده است/ })).toBeVisible();
+  await page.locator('#f_adult').check();
   await page.locator('#f_next').click();
 
   await expect(page.getByRole('heading', { name: /منصفانه‌ترین شهر/ })).toBeVisible();
@@ -74,9 +75,12 @@ test('guest: second meetup remembers answers — name → days → review', asyn
   await page.locator('#f_next').click();
   for (const el of await page.locator('[data-av$=":yes"]').all()) await el.click();
   await page.locator('#f_next').click();
-  await page.locator('#f_next').click();               // activities
-  await page.locator('[data-diet=vegan]').click();
-  for (let i = 0; i < 5; i++) await page.locator('#f_next').click();
+  await page.locator('[data-act=cafe]').click();
+  await page.locator('#f_next').click();               // activities -> me
+  await page.locator('#f_next').click();               // me -> review
+  await expect(page.getByRole('heading', { name: /آماده است/ })).toBeVisible();
+  await page.locator('#f_adult').check();
+  await page.locator('#f_next').click();
   await expect(page.getByRole('heading', { name: /منصفانه‌ترین شهر/ })).toBeVisible();
   await cleanup();
 
@@ -90,10 +94,9 @@ test('guest: second meetup remembers answers — name → days → review', asyn
   await page.locator('#f_next').click();
   await expect(page.getByRole('heading', { name: /آماده است/ })).toBeVisible();
   await expect(page.getByText('لایدن')).toBeVisible();
-  await expect(page.getByText(/وگان/)).toBeVisible();
   // a section can still be changed from review
-  await page.locator('[data-jump=diet]').click();
-  await expect(page.locator('[data-diet=vegan]')).toHaveClass(/on/);
+  await page.locator('[data-jump=activities]').click();
+  await expect(page.locator('[data-act=cafe]')).toHaveClass(/on/);
   await cleanup();
 });
 
@@ -124,8 +127,9 @@ test('open "بریم بیرون؟" meetup without preset dates + loading previou
   await page.locator('#f_av_tl_city').selectOption('delft');
   await page.locator('#f_av_tl_add').click();
   await page.locator('#f_next').click();
-  for (let i = 0; i < 5; i++) await page.locator('#f_next').click();
+  for (let i = 0; i < 2; i++) await page.locator('#f_next').click();
   await expect(page.getByRole('heading', { name: /آماده است/ })).toBeVisible();
+  await page.locator('#f_adult').check();
   await page.locator('#f_next').click();
 
   await expect(page.getByText(/بهترین بازه‌های زمانی مشترک/)).toBeVisible();

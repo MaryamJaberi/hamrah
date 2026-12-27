@@ -102,11 +102,13 @@ export async function POST(req: Request) {
   if (!name) return NextResponse.json({ error: 'name_required' }, { status: 400 });
   const data: Record<string, unknown> =
     body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? { ...body.data } : {};
+  const SHORT_STRIP = ['diet', 'allergy', 'dislikes', 'alcohol', 'smoke', 'weed', 'access', 'contact'];
   delete data.avail; // day votes belong to one meetup
   delete data.email; // stays in the browser
+  for (const k of SHORT_STRIP) delete data[k];
   const publicFields = Array.isArray(body.public_fields)
     ? body.public_fields
-        .filter((x: unknown): x is string => typeof x === 'string' && !['private_challenges', 'psych', 'email'].includes(x))
+        .filter((x: unknown): x is string => typeof x === 'string' && !['private_challenges', 'psych', 'email', 'pub_v', ...SHORT_STRIP].includes(x))
         .slice(0, 40)
     : [];
   const token = typeof body.edit_token === 'string' && TOKEN.test(body.edit_token) ? body.edit_token : null;
